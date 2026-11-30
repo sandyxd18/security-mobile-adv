@@ -50,6 +50,10 @@ from mobsf.MobSF.security import (
     # Network / SSRF
     valid_host,          # DNS-resolves host; rejects private/loopback/multicast IPs
     safe_request,        # SSRF-safe, DNS-pinned outbound request with bounded response
+
+    # Authorization
+    staff_required,      # 403 for non-staff; use below @login_required (not Django's
+                         # staff_member_required: admin:login is not routed, so it 500s)
 )
 ```
 

@@ -17,7 +17,6 @@ from django.shortcuts import (
 )
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import (
     login_required,
     permission_required as pr,
@@ -27,6 +26,7 @@ from django.template.defaulttags import register
 from django.conf import settings
 
 from mobsf.MobSF.forms import RegisterForm
+from mobsf.MobSF.security import staff_required
 from mobsf.MobSF.utils import (
     USERNAME_REGEX,
     get_md5,
@@ -107,7 +107,7 @@ def create_authorization_roles():
 
 
 @login_required
-@staff_member_required
+@staff_required
 def users(request):
     """Show all users."""
     if settings.DISABLE_AUTHENTICATION:
@@ -122,7 +122,7 @@ def users(request):
 
 
 @login_required
-@staff_member_required
+@staff_required
 def create_user(request):
     if settings.DISABLE_AUTHENTICATION:
         return redirect('/')
@@ -166,7 +166,7 @@ def create_user(request):
 
 
 @login_required
-@staff_member_required
+@staff_required
 @require_http_methods(['POST'])
 def delete_user(request):
     data = {'deleted': 'Failed to delete user'}
