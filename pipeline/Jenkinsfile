@@ -1,0 +1,106 @@
+// Android security pipeline: Git -> Build -> SAST -> DAST -> Normalize
+// -> Validate (stub) -> Prioritize (CVSS baseline) -> Report/e-mail + SQLite.
+//
+// Job parameters come from the job definition (infra/jenkins/jobs.groovy):
+// APP_NAME, APP_REPO, APP_BUILD (gradle|flutter), APP_PACKAGE, BUILD_ARGS,
+// and FAULT (failure injection for spec S-17 tests, 'none' normally).
+//
+// Failure rules (spec S-17). Every failure is written to out/stages.json and
+// the test_history table with its cause.
+//   build, sast, normalize  -> stop: later stages are skipped, build FAILURE
+//   dast                    -> continue with SAST findings only, UNSTABLE
+//   validate                -> continue, findings stay belum_divalidasi, UNSTABLE
+//   prioritize              -> continue without a ranking, UNSTABLE
+//   report (e-mail), store  -> the other one still runs, UNSTABLE
+// In every case the report, database record and artifacts are still produced
+// from whatever stages completed.
+pipeline {
+  agent any
+  options {
+    timestamps()
+    timeout(time: 60, unit: 'MINUTES')   // spec S-10: one scan within 60 min
+    disableConcurrentBuilds()
+    skipDefaultCheckout(true)
+  }
+  environment {
+    PYTHONPATH = "${WORKSPACE}/pipeline"
+    OUT = "${WORKSPACE}/out"
+    // Spec S-08: notify both the security team and the developers.
+    REPORT_TO = 'security-team@mobsec-lab.local, developers@mobsec-lab.local'
+    MOBSEC = 'python3 -m mobsec --out out'
+    MOBSEC_FAULT = "${params.FAULT ?: 'none'}"
+  }
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        sh 'rm -rf out && mkdir -p out'
+        dir('app') {
+          git url: env.APP_REPO, branch: 'main'
+        }
+        script {
+          env.APP_COMMIT = sh(
+            script: 'git -C app rev-parse HEAD', returnStdout: true).trim()
+        }
+      }
+    }
+    stage('Build') {
+      steps {
+        sh '$MOBSEC exec --stage build -- pipeline/scripts/build.sh'
+      }
+    }
+    stage('SAST') {
+      steps {
+        withCredentials([string(credentialsId: 'mobsf-api-key', variable: 'MOBSF_API_KEY')]) {
+          sh '$MOBSEC sast --apk "$(cat out/apk_path)"'
+        }
+      }
+    }
+    stage('DAST') {
+      steps {
+        catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+          withCredentials([string(credentialsId: 'mobsf-api-key', variable: 'MOBSF_API_KEY')]) {
+            sh '$MOBSEC dast --package "$APP_PACKAGE"'
+          }
+        }
+      }
+    }
+    stage('Normalize') {
+      steps { sh '$MOBSEC normalize' }
+    }
+    stage('Validate') {
+      steps {
+        catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+          sh '$MOBSEC validate'
+        }
+      }
+    }
+    stage('Prioritize') {
+      steps {
+        catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
+          sh '$MOBSEC prioritize'
+        }
+      }
+    }
+  }
+  post {
+    always {
+      script {
+        def runArgs = '--app "$APP_NAME" --package "$APP_PACKAGE" ' +
+          '--build-type "$APP_BUILD" --repo "$APP_REPO" ' +
+          '--build-number "$BUILD_NUMBER" --commit "${APP_COMMIT:-}"'
+        def reported = sh(
+          returnStatus: true,
+          script: "\$MOBSEC report ${runArgs} --mail-to \"\$REPORT_TO\"")
+        def stored = sh(returnStatus: true, script: "\$MOBSEC store ${runArgs}")
+        if (reported != 0 || stored != 0) {
+          echo "post-processing failed: report=${reported} store=${stored}"
+          if (currentBuild.resultIsBetterOrEqualTo('UNSTABLE')) {
+            currentBuild.result = 'UNSTABLE'
+          }
+        }
+      }
+      archiveArtifacts artifacts: 'out/**', allowEmptyArchive: true
+    }
+  }
+}

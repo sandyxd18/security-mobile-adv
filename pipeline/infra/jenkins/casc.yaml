@@ -1,0 +1,52 @@
+# Jenkins Configuration as Code for the mobsec-lab VM.
+# Secrets come from environment variables set by the systemd override:
+#   JENKINS_ADMIN_PASSWORD  (/etc/jenkins/lab-secrets)
+#   MOBSF_API_KEY           (/etc/mobsf/env)
+jenkins:
+  systemMessage: "mobsec-lab: Android SAST/DAST pipeline (security-mobile-adv)"
+  numExecutors: 1          # one emulator, so scans run one at a time
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "https://127.0.0.1:8080/"   # nginx TLS in front of 127.0.0.1:8081
+    adminAddress: "jenkins@mobsec-lab.local"
+  mailer:
+    smtpHost: "127.0.0.1"
+    smtpPort: "1025"
+    useSsl: false
+    useTls: true             # STARTTLS; Mailpit rejects plain SMTP
+    defaultSuffix: "@mobsec-lab.local"
+  email-ext:
+    mailAccount:
+      smtpHost: "127.0.0.1"
+      smtpPort: "1025"
+      useTls: true
+    defaultSuffix: "@mobsec-lab.local"
+    defaultRecipients: "security-team@mobsec-lab.local"
+    defaultContentType: "text/html"
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: GLOBAL
+              id: "mobsf-api-key"
+              description: "MobSF REST API key"
+              secret: "${MOBSF_API_KEY}"
+
+# One scan job per app repository in /srv/git. The Jenkinsfile lives in the
+# pipeline repository; the app repository is checked out by the pipeline and
+# polled, so a push to the app (post-receive -> notifyCommit) starts a scan.
+jobs:
+  - file: /etc/jenkins/casc/jobs.groovy
