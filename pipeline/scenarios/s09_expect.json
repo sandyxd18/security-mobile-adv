@@ -1,0 +1,26 @@
+{
+ "label": "s09-fix",
+ "patch": "s09_androgoat_fix.patch",
+ "statuses": {
+  "vulnerable_os_version": "tetap",
+  "certificate:Application signed with debug certificate": "tetap",
+  "hardcoded-secrets": "tetap",
+  "android_sql_raw_query": "tetap",
+  "exported:owasp.sat.agoat.AccessControl1ViewActivity": "tetap",
+  "exported:owasp.sat.agoat.ContentProviderActivity": "tetap",
+  "android_hardcoded": "tetap",
+  "cleartext-traffic": "tetap",
+  "android_webview_allow_file_from_url": "tetap",
+  "android_read_write_external": "tetap",
+  "android_su_detect": "tetap",
+  "exported:owasp.sat.agoat.DownloadInvoiceService": "tetap",
+  "tls-validation": "tetap",
+  "certificate:Application vulnerable to Janus Vulnerability": "tetap",
+  "app_is_debuggable": "tetap",
+  "android_temp_file": "tetap",
+  "android_md5": "tetap",
+  "app_allowbackup": "teratasi",
+  "exported:owasp.sat.agoat.ShowDataReceiver": "teratasi",
+  "exported:owasp.sat.agoat.HardCodeActivity": "baru"
+ }
+}
