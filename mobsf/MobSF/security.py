@@ -30,6 +30,7 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from mobsf.MobSF.utils import (
@@ -279,6 +280,24 @@ def wrap_function(oldfunction, newfunction):
     def run(*args, **kwargs):
         return newfunction(oldfunction, *args, **kwargs)
     return run
+
+
+def staff_required(view):
+    """Allow only active staff users; everyone else gets 403.
+
+    Replaces django.contrib.admin's staff_member_required, which sends
+    non-staff users to the admin login page. MobSF does not install
+    django.contrib.admin, so that redirect raised NoReverseMatch and the
+    request ended in a 500. Place it below @login_required so anonymous
+    users are still sent to the MobSF login page.
+    """
+    @functools.wraps(view)
+    def wrapper(request, *args, **kwargs):
+        user = request.user
+        if not (user.is_active and user.is_staff):
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+    return wrapper
 
 
 def sanitize_redirect(url):
