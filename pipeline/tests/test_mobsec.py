@@ -3,6 +3,7 @@
 Run from the pipeline directory: python3 -m unittest discover -s tests
 """
 import csv
+import io
 import json
 import sqlite3
 import tempfile
@@ -267,33 +268,169 @@ class RetestTest(unittest.TestCase):
 
 
 class EvaluationTest(unittest.TestCase):
+    def write(self, name, text):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / name
+        path.write_text(text, encoding='utf-8')
+        return path
+
+    def run_file(self, *findings):
+        return self.write('prioritized.json', json.dumps({'findings': [
+            {'fingerprint': fp, 'priority_rank': rank,
+             'validation_status': status} for fp, rank, status in findings]}))
+
+    def evaluate(self, *argv):
+        with mock.patch('sys.stdout', new_callable=io.StringIO) as out:
+            evaluation.main([str(a) for a in argv])
+        return json.loads(out.getvalue())
+
+    def test_labels_of_two_apps_do_not_overwrite_each_other(self):
+        # The fingerprint is a hash of the issue key, so two apps share it.
+        path = self.write('labels.csv', (
+            'app,fingerprint,status,relevance\n'
+            'ovaa,f1,terkonfirmasi,3\n'
+            'dvfa,f1,tidak_terkonfirmasi,0\n'))
+        labels = evaluation.load_labels(path)
+        self.assertEqual(labels['ovaa']['f1']['relevance'], '3')
+        self.assertEqual(labels['dvfa']['f1']['relevance'], '0')
+
+    def test_a_later_label_file_fills_in_and_overrides(self):
+        head = 'app,fingerprint,status,relevance\n'
+        docs = self.write('a.csv', head + 'ovaa,f1,,2\novaa,f2,terkonfirmasi,1\n')
+        expert = self.write('b.csv', head + 'ovaa,f1,terkonfirmasi,3\n'
+                            'ovaa,f2,,0\n')
+        labels = evaluation.load_labels(docs, expert)['ovaa']
+        self.assertEqual((labels['f1']['status'], labels['f1']['relevance']),
+                         ('terkonfirmasi', '3'))
+        self.assertEqual((labels['f2']['status'], labels['f2']['relevance']),
+                         ('terkonfirmasi', '0'))
+
+    def test_label_file_errors_are_reported(self):
+        for text, message in (
+                ('fingerprint,status\nf1,terkonfirmasi\n', 'app'),
+                ('app,fingerprint,status,relevance\na,f1,benar,1\n', 'benar'),
+                ('app,fingerprint,status,relevance\na,f1,,5\n', '5'),
+                ('app,fingerprint,status,relevance\na,f1,,1\na,f1,,2\n',
+                 'f1')):
+            with self.subTest(message), \
+                    self.assertRaisesRegex(ValueError, message):
+                evaluation.load_labels(self.write('labels.csv', text))
+
     def test_ndcg(self):
         rel = {'a': 3, 'b': 2, 'c': 0}
         self.assertAlmostEqual(evaluation.ndcg_at_k(['a', 'b', 'c'], rel), 1.0)
         worse = evaluation.ndcg_at_k(['c', 'b', 'a'], rel)
         self.assertLess(worse, 1.0)
         self.assertGreater(worse, 0.0)
-        self.assertEqual(evaluation.ndcg_at_k(['a'], {}), 0.0)
+        self.assertEqual(evaluation.ndcg_at_k(['a'], {'a': 0}), 0.0)
         # Only the top k count: the best item placed 11th scores zero gain.
         ranked = [f'x{i}' for i in range(10)] + ['a']
-        self.assertEqual(evaluation.ndcg_at_k(ranked, {'a': 3}, k=10), 0.0)
+        rel = dict.fromkeys(ranked, 0) | {'a': 3}
+        self.assertEqual(evaluation.ndcg_at_k(ranked, rel, k=10), 0.0)
+
+    def test_ndcg_ideal_uses_only_findings_in_the_ranking(self):
+        # 'z' was labelled but is not in this run: a perfect order of the
+        # findings that are there scores 1.
+        self.assertAlmostEqual(
+            evaluation.ndcg_at_k(['a', 'b'], {'a': 2, 'b': 1, 'z': 3}), 1.0)
+
+    def test_ndcg_rejects_an_unlabelled_finding(self):
+        with self.assertRaisesRegex(ValueError, 'b'):
+            evaluation.ndcg_at_k(['a', 'b'], {'a': 2})
 
     def test_precision(self):
         findings = [
             {'fingerprint': 'a', 'validation_status': 'terkonfirmasi'},
             {'fingerprint': 'b', 'validation_status': 'terkonfirmasi'},
             {'fingerprint': 'c', 'validation_status': 'belum_divalidasi'},
+            {'fingerprint': 'd', 'validation_status': 'terkonfirmasi'},
+            {'fingerprint': 'e', 'validation_status': 'terkonfirmasi'},
         ]
-        labels = {'a': {'expert_status': 'terkonfirmasi'},
-                  'b': {'expert_status': 'tidak_terkonfirmasi'},
-                  'c': {'expert_status': 'terkonfirmasi'}}
-        self.assertEqual(evaluation.precision(findings, labels),
-                         {'tp': 1, 'fp': 1, 'precision': 0.5})
+        labels = {'a': {'status': 'terkonfirmasi'},
+                  'b': {'status': 'tidak_terkonfirmasi'},
+                  'c': {'status': 'terkonfirmasi'},
+                  'd': {'status': ''}}
+        self.assertEqual(evaluation.precision(findings, labels), {
+            'tp': 1, 'fp': 1, 'precision': 0.5, 'unlabelled': ['d', 'e']})
+
+    def test_precision_command_pools_every_app(self):
+        labels = self.write('labels.csv', (
+            'app,fingerprint,status,relevance\n'
+            'ovaa,f1,terkonfirmasi,3\n'
+            'dvfa,f1,tidak_terkonfirmasi,0\n'))
+        ovaa = self.run_file(('f1', 1, 'terkonfirmasi'))
+        dvfa = self.run_file(('f1', 1, 'terkonfirmasi'))
+        result = self.evaluate('precision', '--labels', labels, '--run',
+                               f'ovaa={ovaa}', '--run', f'dvfa={dvfa}')
+        self.assertEqual(result['apps']['ovaa']['precision'], 1.0)
+        self.assertEqual(result['apps']['dvfa']['precision'], 0.0)
+        self.assertEqual(result['precision'], 0.5)
+        self.assertFalse(result['target_met'])
+
+    def test_precision_target_needs_every_confirmed_finding_labelled(self):
+        labels = self.write('labels.csv', (
+            'app,fingerprint,status,relevance\novaa,f1,terkonfirmasi,3\n'))
+        run = self.run_file(('f1', 1, 'terkonfirmasi'),
+                            ('f2', 2, 'terkonfirmasi'))
+        result = self.evaluate('precision', '--labels', labels,
+                               '--run', f'ovaa={run}')
+        self.assertEqual(result['precision'], 1.0)
+        self.assertFalse(result['target_met'])
+
+    def test_ndcg_command_averages_the_apps(self):
+        labels = self.write('labels.csv', (
+            'app,fingerprint,status,relevance\n'
+            'ovaa,f1,,3\novaa,f2,,0\ndvfa,f1,,0\ndvfa,f2,,3\n'))
+        base = self.run_file(('f1', 1, ''), ('f2', 2, ''))
+        flipped = self.run_file(('f2', 1, ''), ('f1', 2, ''))
+        result = self.evaluate(
+            'ndcg', '--labels', labels,
+            '--run', f'ovaa={base}', '--run', f'dvfa={base}',
+            '--model-run', f'ovaa={base}', '--model-run', f'dvfa={flipped}')
+        self.assertEqual(result['apps']['ovaa'], {'baseline': 1.0, 'model': 1.0})
+        self.assertLess(result['apps']['dvfa']['baseline'], 1.0)
+        self.assertEqual(result['model'], 1.0)
+        self.assertLess(result['baseline'], 1.0)
+        self.assertTrue(result['target_met'])
+
+    def test_ndcg_command_needs_the_same_findings_in_both_runs(self):
+        labels = self.write('labels.csv', (
+            'app,fingerprint,status,relevance\novaa,f1,,3\novaa,f2,,0\n'))
+        base = self.run_file(('f1', 1, ''), ('f2', 2, ''))
+        model = self.run_file(('f1', 1, ''))
+        with self.assertRaisesRegex(ValueError, 'ovaa'):
+            self.evaluate('ndcg', '--labels', labels, '--run', f'ovaa={base}',
+                          '--model-run', f'ovaa={model}')
 
     def test_ranking_order(self):
         findings = [{'fingerprint': 'b', 'priority_rank': 2},
                     {'fingerprint': 'a', 'priority_rank': 1}]
         self.assertEqual(evaluation.ranking(findings), ['a', 'b'])
+
+
+def keep_status(status):
+    """Build a validator that marks every finding with one status."""
+    def validator(findings):
+        return [dict(f, validation_status=status) for f in findings]
+    return validator
+
+
+class ValidationStatusTest(unittest.TestCase):
+    def test_statuses_of_the_specification(self):
+        for status in ('terkonfirmasi', 'tidak_terkonfirmasi',
+                       'perlu_pemeriksaan_lanjutan', 'belum_divalidasi'):
+            with self.subTest(status), mock.patch.object(
+                    validate, 'load', return_value=keep_status(status)):
+                findings, _ = validate.validate([{'issue_key': 'x'}], 'm:f')
+                self.assertEqual(findings[0]['validation_status'], status)
+
+    def test_other_statuses_are_rejected(self):
+        for status in ('valid', 'false_positive', None):
+            with self.subTest(status), mock.patch.object(
+                    validate, 'load', return_value=keep_status(status)), \
+                    self.assertRaises(ValueError):
+                validate.validate([{'issue_key': 'x'}], 'm:f')
 
 
 class FakeMobSF:

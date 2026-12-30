@@ -4,12 +4,13 @@ Validation is not implemented yet: every finding is marked
 'belum_divalidasi' (not yet validated) and passed through unchanged. A
 validator can be plugged in later with --validator module:function; the
 function receives the finding list and returns it with validation_status
-('valid', 'false_positive' or 'belum_divalidasi') set on each finding.
+(one of STATUSES, the terms of spec S-04) set on each finding.
 """
 import importlib
 
 PENDING = 'belum_divalidasi'
-STATUSES = {'valid', 'false_positive', PENDING}
+STATUSES = {'terkonfirmasi', 'tidak_terkonfirmasi',
+            'perlu_pemeriksaan_lanjutan', PENDING}
 
 
 def load(spec):
