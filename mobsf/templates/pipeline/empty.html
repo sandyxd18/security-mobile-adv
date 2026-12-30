@@ -1,0 +1,15 @@
+{% extends "pipeline/layout.html" %}
+{% block pipeline %}
+<div class="pl-empty">
+  {% if reason == 'unset' %}
+  <h1 class="h4">Basis data pipeline belum diatur</h1>
+  <p>Isi variabel <code>MOBSF_PIPELINE_DB</code> dengan lokasi pipeline.db, lalu mulai ulang MobSF.</p>
+  {% elif reason == 'unreadable' %}
+  <h1 class="h4">Basis data pipeline tidak dapat dibaca</h1>
+  <p>Berkasnya mungkin belum dibuat oleh pipeline atau sedang dipakai. Rinciannya ada di log MobSF.</p>
+  {% else %}
+  <h1 class="h4">Belum ada pengujian</h1>
+  <p>Hasil akan muncul di sini setelah pipeline pertama selesai.</p>
+  {% endif %}
+</div>
+{% endblock %}

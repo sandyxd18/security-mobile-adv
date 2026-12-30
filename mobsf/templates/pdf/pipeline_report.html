@@ -1,0 +1,111 @@
+{% load static %}
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Laporan Keamanan {{ run.app }} build {{ run.build_number }}</title>
+    <style>
+      @font-face {
+        font-family: 'Open Sans';
+        src: url('{{base_url}}{% static 'fonts/Open_Sans/OpenSans-Regular.ttf' %}');
+      }
+      @font-face {
+        font-family: 'Oswald';
+        src: url('{{base_url}}{% static 'fonts/Oswald/Oswald-Regular.ttf' %}');
+      }
+    </style>
+    <link rel="stylesheet" href="{{base_url}}{% static "others/css/pdf_report.css" %}">
+    <style>
+      @page {
+        size: a4 landscape;
+        margin: 1.2cm 1.2cm 1.6cm 1.2cm;
+        @frame footer {
+          -pdf-frame-content: footer;
+          left: 1.2cm; right: 1.2cm; bottom: 0.6cm; height: 0.8cm;
+        }
+      }
+      .muted { color: #5f676f; }
+      .num { text-align: right; }
+      .rate { color: #ffffff; text-align: center; }
+      .r-critical { background-color: #7f1d1d; }
+      .r-high { background-color: #b91c1c; }
+      .r-medium { background-color: #b45309; }
+      .r-low { background-color: #1d4ed8; }
+      .value { font-size: 16pt; }
+      .wrap { -pdf-word-wrap: CJK; }
+      .compact td, .compact th { padding: 2px 5px; }
+    </style>
+  </head>
+  <body>
+    <div id="footer" class="muted">{{ run.app }} build {{ run.build_number }} | dibuat {{ timestamp|date:"d-m-Y H:i" }} | halaman <pdf:pagenumber> dari <pdf:pagecount></div>
+
+    <div class="header"><div class="htext">LAPORAN KEAMANAN APLIKASI ANDROID</div></div>
+    <h1>{{ run.app }}, build {{ run.build_number }}</h1>
+    <table class="compact">
+      <tr><th width="18%">Paket</th><td width="32%" class="wrap">{{ run.package }}</td><th width="18%">Selesai</th><td width="32%">{{ run.finished_at|date:"d-m-Y H:i"|default:"-" }}</td></tr>
+      <tr><th>Commit</th><td class="wrap">{{ run.commit_sha|default:"-" }}</td><th>Durasi</th><td>{{ run.duration_s|floatformat:0 }} detik</td></tr>
+      <tr><th>SHA-256 APK</th><td class="wrap">{{ run.apk_sha256|default:"-" }}</td><th>Status pipeline</th><td>{{ run.status_label }}</td></tr>
+      <tr><th>Model prioritas</th><td>{{ run.prioritization_model|default:"-" }}</td><th>Skor keamanan MobSF</th><td>{% if run.security_score is not None %}{{ run.security_score }}/100{% else %}-{% endif %}</td></tr>
+    </table>
+    {% if run.dast_status != 'success' %}
+    <p class="danger">DAST tidak selesai pada build ini, jadi temuan yang hanya bisa dilihat saat aplikasi berjalan mungkin tidak tercantum.</p>
+    {% endif %}
+
+    <h2>Ringkasan</h2>
+    <table>
+      <tr>{% for r in ratings %}<td class="rate r-{{ r.key }}">{{ r.label }}<br><span class="value">{{ r.count }}</span></td>{% endfor %}</tr>
+    </table>
+    <table>
+      <tr><th width="33%">Status validasi</th><th width="33%">Sumber temuan</th><th width="34%">Pengujian ulang</th></tr>
+      <tr>
+        <td>{% for v in validation %}{{ v.label }}: {{ v.count }}<br>{% endfor %}</td>
+        <td>{% for s in sources %}{{ s.label }}: {{ s.count }}<br>{% endfor %}</td>
+        <td>{% for r in retest_counts %}{{ r.label }}: {{ r.count }}<br>{% endfor %}</td>
+      </tr>
+    </table>
+
+    <h2>Tahap pipeline</h2>
+    <table class="compact">
+      <thead><tr><th width="16%">Tahap</th><th width="14%">Status</th><th width="12%">Durasi</th><th width="58%">Catatan</th></tr></thead>
+      <tbody>
+      {% for s in stages %}<tr><td>{{ s.stage }}</td><td>{{ s.status_label }}</td><td>{{ s.duration_s|floatformat:0 }} detik</td><td class="wrap">{{ s.message|truncatechars:300 }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    <pdf:nextpage>
+    <h2>Daftar temuan menurut risk score</h2>
+    {% if findings %}
+    <table>
+      <thead><tr><th width="6%">No.</th><th width="46%">Temuan</th><th width="9%">Risk score</th><th width="11%">CVSS</th><th width="11%">Sumber</th><th width="17%">Status validasi</th></tr></thead>
+      <tbody>
+      {% for f in findings %}<tr><td>{{ f.rank|default_if_none:"-" }}</td><td>{{ f.title }}</td><td>{{ f.score|floatformat:2|default:"-" }}</td><td>{{ f.cvss_score|floatformat:1|default:"-" }} {{ f.cvss_label }}</td><td>{{ f.source_label }}</td><td>{{ f.status_label }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+
+    <pdf:nextpage>
+    <h2>Rincian temuan</h2>
+    {% for f in findings %}
+    <table>
+      <tr><th colspan="2">{{ f.rank|default_if_none:"-" }}. {{ f.title }}</th></tr>
+      <tr><td width="18%">Penilaian</td><td width="82%">Risk score {{ f.score|floatformat:2|default:"-" }}, CVSS {{ f.cvss_score|floatformat:1|default:"-" }} ({{ f.cvss_label }}) {{ f.cvss_vector }}</td></tr>
+      <tr><td>Klasifikasi</td><td>{{ f.cwe|default:"CWE -" }}, OWASP {{ f.owasp|default:"-" }}, {{ f.masvs|default:"MASVS -" }}</td></tr>
+      <tr><td>Lokasi</td><td>{% for loc in f.locations|slice:":15" %}<div class="wrap">{{ loc }}</div>{% empty %}-{% endfor %}{% if f.locations|length > 15 %}<div>dan {{ f.locations|length|add:"-15" }} lokasi lain</div>{% endif %}</td></tr>
+      <tr><td>Validasi</td><td><div>{{ f.status_label }}. Skenario: {{ f.scenario }}</div>{% if f.notes %}<div class="wrap">{{ f.notes|truncatechars:800 }}</div>{% endif %}</td></tr>
+      {% if f.evidence %}<tr><td>Evidence DAST</td><td class="wrap">{{ f.evidence|truncatechars:800 }}</td></tr>{% endif %}
+      <tr><td>Keterangan</td><td>{{ f.description|truncatechars:800|default:"-" }}</td></tr>
+    </table>
+    {% endfor %}
+    {% else %}
+    <p>Tidak ada temuan.</p>
+    {% endif %}
+
+    {% if retest %}
+    <pdf:nextpage>
+    <h2>Pengujian ulang</h2>
+    <table>
+      <thead><tr><th width="18%">Status</th><th width="82%">Temuan</th></tr></thead>
+      <tbody>{% for r in retest %}<tr><td>{{ r.status_label }}</td><td>{{ r.title }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+  </body>
+</html>

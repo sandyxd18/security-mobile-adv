@@ -1,0 +1,5 @@
+{% extends "pipeline/layout.html" %}
+{% block pipeline %}
+<div class="pl-head"><div><h1>Riwayat pengujian {{ app.name }}</h1><p class="pl-meta">{{ app.package }}</p></div></div>
+{% include "pipeline/runs_table.html" %}
+{% endblock %}

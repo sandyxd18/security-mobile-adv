@@ -1,0 +1,48 @@
+{% extends "base/base_layout.html" %}
+{% load static %}
+{% block sidebar_option %}
+      sidebar-mini
+{% endblock %}
+{% block extra_css %}
+<link href="{% static "others/css/pipeline.css" %}" rel="stylesheet">
+{% endblock %}
+{% block sidebar %}
+<div class="sidebar">
+  <div class="user-panel mt-3 pb-3 mb-3 d-flex">
+    <div class="info"><a href="{% url 'pipeline' %}" class="d-block">Keamanan Aplikasi Android</a></div>
+  </div>
+  <nav class="mt-2" aria-label="Menu pipeline">
+    <ul class="nav nav-pills nav-sidebar flex-column">
+      <li class="nav-item">
+        <a href="{% url 'pipeline_apps' %}" class="nav-link{% if page == 'applications' %} active{% endif %}">
+          <i class="nav-icon fas fa-mobile-alt"></i><p>Aplikasi</p></a>
+      </li>
+      {% if run %}
+      <li class="nav-item">
+        <a href="{% url 'pipeline_history' run.application_id %}" class="nav-link{% if page == 'history' %} active{% endif %}">
+          <i class="nav-icon fas fa-history"></i><p>Riwayat pengujian</p></a>
+      </li>
+      <li class="nav-item">
+        <a href="{% url 'pipeline_run' run.id %}" class="nav-link{% if page == 'findings' %} active{% endif %}">
+          <i class="nav-icon fas fa-list-ol"></i><p>Daftar temuan</p></a>
+      </li>
+      <li class="nav-item">
+        <a href="{% url 'pipeline_retest' run.id %}" class="nav-link{% if page == 'retest' %} active{% endif %}">
+          <i class="nav-icon fas fa-redo"></i><p>Pengujian ulang</p></a>
+      </li>
+      <li class="nav-item">
+        <a href="{% url 'pipeline_pdf' run.id %}" class="nav-link">
+          <i class="nav-icon fas fa-file-pdf"></i><p>Unduh laporan</p></a>
+      </li>
+      {% endif %}
+    </ul>
+  </nav>
+</div>
+{% endblock %}
+{% block content %}
+<div class="content-wrapper">
+  <div class="pl-page">
+    {% block pipeline %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

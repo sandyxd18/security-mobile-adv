@@ -1,5 +1,5 @@
 // Android security pipeline: Git -> Build -> SAST -> DAST -> Normalize
-// -> Validate (stub) -> Prioritize (CVSS baseline) -> Report/e-mail + SQLite.
+// -> Validate (on-device) -> Prioritize (CVSS baseline) -> Report/e-mail + SQLite.
 //
 // Job parameters come from the job definition (infra/jenkins/jobs.groovy):
 // APP_NAME, APP_REPO, APP_BUILD (gradle|flutter), APP_PACKAGE, BUILD_ARGS,
@@ -71,7 +71,12 @@ pipeline {
     stage('Validate') {
       steps {
         catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
-          sh '$MOBSEC validate'
+          // On-device validation (spec S-04) reuses the DAST emulator and
+          // needs the package name; MOBSF_ADB_BINARY/MOBSF_ANALYZER_IDENTIFIER
+          // come from the global Jenkins environment, as the DAST stage uses.
+          withEnv(["MOBSEC_PACKAGE=${params.APP_PACKAGE}"]) {
+            sh '$MOBSEC validate --validator mobsec.validator:run'
+          }
         }
       }
     }
@@ -89,9 +94,13 @@ pipeline {
         def runArgs = '--app "$APP_NAME" --package "$APP_PACKAGE" ' +
           '--build-type "$APP_BUILD" --repo "$APP_REPO" ' +
           '--build-number "$BUILD_NUMBER" --commit "${APP_COMMIT:-}"'
-        def reported = sh(
-          returnStatus: true,
-          script: "\$MOBSEC report ${runArgs} --mail-to \"\$REPORT_TO\"")
+        def reported = 1
+        // MobSF renders the combined PDF, hence the API key.
+        withCredentials([string(credentialsId: 'mobsf-api-key', variable: 'MOBSF_API_KEY')]) {
+          reported = sh(
+            returnStatus: true,
+            script: "\$MOBSEC report ${runArgs} --mail-to \"\$REPORT_TO\"")
+        }
         def stored = sh(returnStatus: true, script: "\$MOBSEC store ${runArgs}")
         if (reported != 0 || stored != 0) {
           echo "post-processing failed: report=${reported} store=${stored}"

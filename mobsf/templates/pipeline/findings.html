@@ -1,0 +1,76 @@
+{% extends "pipeline/layout.html" %}
+{% block pipeline %}
+{% include "pipeline/run_head.html" %}
+<div class="pl-cards">
+  {% for r in ratings %}
+  <div class="pl-stat pl-{{ r.key }}"><span>{{ r.label }}</span><b>{{ r.count }}</b></div>
+  {% endfor %}
+</div>
+<div class="pl-summary">
+  {% for v in validation %}{% if v.count %}<span>{{ v.label }}: <b>{{ v.count }}</b></span>{% endif %}{% endfor %}
+  <span>Model prioritas: <b>{{ run.prioritization_model|default:"-" }}</b></span>
+  {% if run.security_score is not None %}<span>Skor keamanan MobSF: <b>{{ run.security_score }}/100</b></span>{% endif %}
+</div>
+<ol class="pl-stages" aria-label="Tahap pipeline">
+  {% for s in stages %}
+  <li class="pl-{{ s.status }}"><b>{{ s.stage }}</b> {{ s.status_label }}
+    <small>{{ s.duration_s|floatformat:0 }} dtk{% if s.status == 'failed' and s.message %} · {{ s.message|truncatechars:160 }}{% endif %}</small></li>
+  {% endfor %}
+</ol>
+<form class="pl-filter" method="get" action="{% url 'pipeline_run' run.id %}">
+  <input type="search" name="q" class="form-control" maxlength="100" placeholder="Cari temuan" aria-label="Cari temuan" value="{{ form.q.value|default:"" }}">
+  <select name="status" class="form-control" aria-label="Status validasi">
+    {% for value, name in form.fields.status.choices %}<option value="{{ value }}"{% if form.status.value == value %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <select name="source" class="form-control" aria-label="Sumber temuan">
+    {% for value, name in form.fields.source.choices %}<option value="{{ value }}"{% if form.source.value == value %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-secondary" type="submit">Terapkan</button>
+</form>
+{% if form.errors %}<p class="text-danger" role="alert">Filter tidak dikenal, semua temuan ditampilkan.</p>{% endif %}
+<p class="pl-meta mb-2">{{ findings|length }} dari {{ total }} temuan</p>
+<div class="table-responsive">
+  <table class="table pl-table">
+    <thead>
+      <tr><th>Peringkat</th><th>Temuan</th><th>Risk score</th><th>CVSS</th><th>Sumber</th><th>Status validasi</th><th>Evidence</th></tr>
+    </thead>
+    <tbody>
+      {% for f in findings %}
+      <tr>
+        <td class="pl-num">{{ f.rank|default_if_none:"-" }}</td>
+        <td class="pl-title">{{ f.title }}</td>
+        <td class="pl-num">{{ f.score|floatformat:2|default:"-" }}</td>
+        <td class="pl-num"><span class="pl-tag pl-{{ f.cvss_rating }}">{{ f.cvss_score|floatformat:1|default:"-" }} {{ f.cvss_label }}</span></td>
+        <td>{{ f.source_label }}</td>
+        <td><span class="pl-tag pl-{{ f.status }}">{{ f.status_label }}</span></td>
+        <td><button type="button" class="btn btn-link p-0" data-toggle="collapse" data-target="#detail-{{ forloop.counter }}" aria-expanded="false" aria-controls="detail-{{ forloop.counter }}" aria-label="Lihat rincian {{ f.title|truncatechars:60 }}">Lihat</button></td>
+      </tr>
+      <tr class="pl-detail">
+        <td colspan="7">
+          <div class="collapse" id="detail-{{ forloop.counter }}">
+            <dl>
+              <dt>Lokasi</dt>
+              <dd>{% if f.locations %}<ul>{% for loc in f.locations %}<li>{{ loc }}</li>{% endfor %}</ul>{% else %}-{% endif %}</dd>
+              <dt>Skenario validasi</dt>
+              <dd>{{ f.scenario }}{% if f.validated_at %}, {{ f.validated_at|date:"d-m-Y H:i" }}{% endif %}</dd>
+              <dt>Hasil validasi</dt>
+              <dd class="pl-mono">{{ f.notes|default:"-" }}</dd>
+              <dt>Evidence DAST</dt>
+              <dd class="pl-mono">{{ f.evidence|default:"-" }}</dd>
+              <dt>Klasifikasi</dt>
+              <dd>{{ f.cwe|default:"CWE -" }} · OWASP {{ f.owasp|default:"-" }} · {{ f.masvs|default:"MASVS -" }}</dd>
+              <dt>Vektor CVSS</dt>
+              <dd class="pl-mono">{{ f.cvss_vector|default:"-" }}</dd>
+              <dt>Keterangan</dt>
+              <dd>{{ f.description|default:"-" }}</dd>
+            </dl>
+          </div>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="pl-empty">Tidak ada temuan yang cocok.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -37,6 +37,7 @@ from mobsf.MobSF.views.api import api_static_analysis as api_sz
 from mobsf.MobSF.views.api import api_android_dynamic_analysis as api_dz
 from mobsf.MobSF.views.api import api_ios_dynamic_analysis as api_idz
 from mobsf.MobSF.views.api import api_ios_device_analysis as api_iddz
+from mobsf.Pipeline import views as pipeline
 from mobsf.StaticAnalyzer.views.common import (
     appsec,
     async_task,
@@ -211,6 +212,8 @@ urlpatterns = [
             api_iddz.api_device_download_app_data),
     re_path(r'^api/v1/ios/device_report_json$',
             api_iddz.api_device_report_json),
+    # Automated pipeline
+    re_path(r'^api/v1/pipeline/report_pdf$', pipeline.api_report_pdf),
 ]
 if not settings.API_ONLY:
     urlpatterns.extend([
@@ -498,6 +501,23 @@ if not settings.API_ONLY:
         re_path(fr'^ios/view_report_device/{bundle_id_regex}',
                 device_report.view_report_device,
                 name='view_report_device'),
+        # Automated pipeline results
+        re_path(r'^pipeline/$', pipeline.latest, name='pipeline'),
+        re_path(r'^pipeline/apps/$',
+                pipeline.applications,
+                name='pipeline_apps'),
+        re_path(r'^pipeline/history/(?P<app_id>[0-9]{1,10})/$',
+                pipeline.history,
+                name='pipeline_history'),
+        re_path(r'^pipeline/run/(?P<run_id>[0-9]{1,10})/$',
+                pipeline.findings,
+                name='pipeline_run'),
+        re_path(r'^pipeline/run/(?P<run_id>[0-9]{1,10})/retest/$',
+                pipeline.retest,
+                name='pipeline_retest'),
+        re_path(r'^pipeline/run/(?P<run_id>[0-9]{1,10})/pdf/$',
+                pipeline.pdf,
+                name='pipeline_pdf'),
     ])
 
 utils.print_version()

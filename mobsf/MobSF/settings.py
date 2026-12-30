@@ -7,6 +7,7 @@ MobSF and Django settings
 
 import logging
 import os
+from urllib.parse import quote
 
 from mobsf.MobSF.env import apply_config_flags, env_flag
 from mobsf.MobSF.init import (
@@ -184,9 +185,18 @@ else:
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': DB_DIR,
     }
+# Results of the automated pipeline (pipeline/mobsec/db.py), shown at
+# /pipeline/. The pipeline owns this file; MobSF only ever reads it.
+PIPELINE_DB = os.getenv('MOBSF_PIPELINE_DB', '')
 DATABASES = {
     'default': default,
+    'pipeline': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': (f'file:{quote(os.path.abspath(PIPELINE_DB))}?mode=ro'
+                 if PIPELINE_DB else ':memory:'),
+    },
 }
+DATABASE_ROUTERS = ['mobsf.Pipeline.router.PipelineRouter']
 # ===============================================
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
 DEBUG = env_flag('MOBSF_DEBUG', '0')
@@ -210,6 +220,7 @@ INSTALLED_APPS = (
     'mobsf.DynamicAnalyzer',
     'mobsf.MobSF',
     'mobsf.MalwareAnalyzer',
+    'mobsf.Pipeline',
 )
 MIDDLEWARE = (
     'mobsf.MobSF.middleware.CompressionMiddleware',

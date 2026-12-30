@@ -35,12 +35,14 @@ MOBSF_PAGES = (
     '/manifest_view/{h}/', '/download_binary/{h}/', '/android_dynamic/{h}',
     '/dynamic_report/{h}', '/dynamic_pdf/{h}/', '/compare/{h}/{h}/',
     '/source_code/?md5={h}', '/list_suppressions/',
+    '/pipeline/', '/pipeline/apps/', '/pipeline/history/1/',
+    '/pipeline/run/1/', '/pipeline/run/1/retest/', '/pipeline/run/1/pdf/',
 )
 MOBSF_POSTS = ('/upload/', '/delete_scan/', '/create_user/', '/delete_user/',
                '/suppress_by_rule/', '/mobsfy/', '/execute_adb/')
 MOBSF_API = ('/api/v1/scans', '/api/v1/report_json', '/api/v1/download_pdf',
              '/api/v1/delete_scan', '/api/v1/dynamic/report_json',
-             '/api/v1/android/adb_command')
+             '/api/v1/android/adb_command', '/api/v1/pipeline/report_pdf')
 JENKINS_PAGES = ('/', '/api/json', '/job/scan-androgoat/',
                  '/job/scan-androgoat/lastBuild/consoleText', '/credentials/',
                  '/manage/', '/script')
@@ -159,6 +161,8 @@ def role_checks(checksum):
             ('Viewer reads recent scans', viewer, 'GET', '/recent_scans/', True),
             ('Viewer reads a static report', viewer, 'GET',
              f'/static_analyzer/{checksum}/', True),
+            ('Viewer reads the pipeline dashboard', viewer, 'GET',
+             '/pipeline/', True),
             ('Viewer deletes a scan', viewer, 'POST', '/delete_scan/', False),
             ('Viewer opens user management', viewer, 'GET', '/users/', False),
             ('Maintainer deletes a scan (unknown hash)', maint, 'POST',

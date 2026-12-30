@@ -53,6 +53,8 @@ set_env MOBSF_UPSTREAM_PROXY_PORT 3128
 set_env MOBSF_ADB_BINARY "$ANDROID_SDK_ROOT/platform-tools/adb"
 set_env JAVA_HOME /usr/lib/jvm/java-17-openjdk-amd64
 set_env TIME_ZONE Asia/Jakarta
+# Pipeline results shown at /pipeline/ (opened read-only by MobSF).
+set_env MOBSF_PIPELINE_DB "$HOME/mobsec-pipeline/pipeline.db"
 
 # Database, admin user (fork default hacker/hacker) and roles.
 (
