@@ -45,7 +45,7 @@
       <tr><th width="18%">Paket</th><td width="32%" class="wrap">{{ run.package }}</td><th width="18%">Selesai</th><td width="32%">{{ run.finished_at|date:"d-m-Y H:i"|default:"-" }}</td></tr>
       <tr><th>Commit</th><td class="wrap">{{ run.commit_sha|default:"-" }}</td><th>Durasi</th><td>{{ run.duration_s|floatformat:0 }} detik</td></tr>
       <tr><th>SHA-256 APK</th><td class="wrap">{{ run.apk_sha256|default:"-" }}</td><th>Status pipeline</th><td>{{ run.status_label }}</td></tr>
-      <tr><th>Model prioritas</th><td>{{ run.prioritization_model|default:"-" }}</td><th>Skor keamanan MobSF</th><td>{% if run.security_score is not None %}{{ run.security_score }}/100{% else %}-{% endif %}</td></tr>
+      <tr><th>Model prioritas</th><td>{{ run.model_label|default:"-" }}</td><th>Skor keamanan MobSF</th><td>{% if run.security_score is not None %}{{ run.security_score }}/100{% else %}-{% endif %}</td></tr>
     </table>
     {% if run.dast_status != 'success' %}
     <p class="danger">DAST tidak selesai pada build ini, jadi temuan yang hanya bisa dilihat saat aplikasi berjalan mungkin tidak tercantum.</p>

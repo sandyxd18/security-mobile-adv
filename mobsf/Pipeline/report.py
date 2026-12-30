@@ -43,6 +43,10 @@ RUN_STATUS = {
     'success': 'Sukses', 'partial': 'Sebagian', 'failed': 'Gagal',
     'skipped': 'Dilewati',
 }
+MODELS = {
+    'cvss-baseline': 'CVSS (skala 0-10)',
+    'random-forest-1': 'Random Forest (skala 0-3)',
+}
 SCENARIOS = {
     'scenario_exported_activity': 'Membuka activity yang diekspor',
     'scenario_exported_provider': 'Kueri ke content provider yang diekspor',
@@ -152,6 +156,8 @@ def build(run, findings, stages, retest):
         duration_s=number(run.get('duration_s')),
         security_score=number(run.get('security_score')),
         raw_findings=number(run.get('raw_findings')),
+        model_label=MODELS.get(
+            view['prioritization_model'], view['prioritization_model']),
         status_label=RUN_STATUS.get(run.get('status'), text(run.get('status'))))
     rows = sorted((finding_view(f) for f in findings), key=by_rank)
     changes = [{

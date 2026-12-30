@@ -258,6 +258,16 @@ class PdfTests(PipelineTestCase):
                       resp['Content-Disposition'])
         self.assertTrue(resp.content.startswith(b'%PDF'))
 
+    def test_model_label_names_the_scale(self):
+        data = self.payload()
+        for name, expected in (
+                ('cvss-baseline', 'CVSS (skala 0-10)'),
+                ('random-forest-1', 'Random Forest (skala 0-3)'),
+                ('other', 'other')):
+            data['run']['prioritization_model'] = name
+            self.assertEqual(
+                from_payload(data)['run']['model_label'], expected)
+
     def test_pdf_keeps_locations_and_notes_on_their_own_lines(self):
         data = self.payload()
         data['findings'] = [finding(

@@ -8,7 +8,7 @@ Git push -> Jenkins -> Build APK -> SAST (MobSF REST API)
          -> DAST (MobSF + Frida, Android API 30 emulator)
          -> Normalization, deduplication, CVSS v3.1
          -> [Validation]       (on-device scenarios: M4/M5/M8/M9)
-         -> [ML prioritization] (CVSS baseline; plug a model in later)
+         -> [ML prioritization] (Random Forest, or the CVSS baseline)
          -> Output: dashboard in MobSF, combined PDF, HTML summary,
             findings.csv, e-mail (Mailpit), SQLite
 ```
@@ -81,6 +81,8 @@ pipeline/
     validate.py            validation plug-in loader (--validator hook)
     validator.py           on-device validation scenarios (S-04)
     prioritize.py          CVSS baseline + features.csv (--model hook)
+    risk_model.py          Random Forest: training, evaluation, scoring
+    risk_model.json        the trained forest (300 trees, no pickle)
     db.py                  SQLite
     report.py              HTML, CSV, e-mail
   scripts/build.sh         APK build (gradle | flutter, Flutter pinned per app)
@@ -214,6 +216,11 @@ python3 -m mobsec --out out prioritize --model package.module:function
 - A model receives the feature rows (columns in `prioritize.FEATURES`) and
   returns one score per row, higher meaning more urgent. The CVSS baseline
   ranking stays available for the NDCG@10 comparison (S-07).
+- The Jenkinsfile passes `mobsec.risk_model:score`. Set
+  `RISK_MODEL=cvss-baseline` in the global Jenkins environment to rank by
+  CVSS instead. The risk score of the forest is 0 to 3 (the relevance scale),
+  the CVSS score 0 to 10, so scores of runs with different models cannot be
+  compared. Training and results: `labels/README.md`.
 
 ## Reference labels
 
@@ -226,7 +233,9 @@ collecting expert labels (S-05, S-07). See `labels/README.md`.
 - Flutter apps ignore the system proxy, so their HTTP(S) traffic is usually
   not captured by the MobSF proxy and TLS results for Flutter apps can be
   false negatives.
-- ML prioritization is still a stub (CVSS baseline only).
+- The risk model does not beat the CVSS order in cross-validation yet (mean
+  NDCG@10 0.55 to 0.59 against 0.70), so S-07 is not met. See
+  `labels/README.md`.
 - On-device validation: all 18 confirmed findings that have a reference
   label (AndroGoat and DVMA, `labels/train.csv`, from documentation and
   code review) are correct. The confirmed findings of Allsafe, OVAA and
