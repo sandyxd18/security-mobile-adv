@@ -280,7 +280,9 @@ class PdfTests(PipelineTestCase):
                  for line in pdf_page.extract_text().splitlines()]
         for expected in ('com/demo/First.java', 'com/demo/Second.java',
                          'note of the validator'):
-            self.assertIn(expected, lines)
+            # Newer pypdf puts the row label on the line of the first value.
+            self.assertTrue(
+                any(line.endswith(expected) for line in lines), expected)
 
     def api_post(self, report):
         from mobsf.MobSF.init import api_key
