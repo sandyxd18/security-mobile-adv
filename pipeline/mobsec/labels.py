@@ -17,6 +17,7 @@ import csv
 import itertools
 import json
 import random
+import re
 import sys
 
 from . import evaluation
@@ -24,6 +25,18 @@ from . import evaluation
 UNSURE = 'tidak_yakin'
 RATINGS = (evaluation.CONFIRMED, evaluation.REJECTED, UNSURE)
 RUNTIME_NOTE = ' Confirmed at runtime:'
+REPORT_NOTE = '; see the MobSF report.'
+# The engine's TLS results are no evidence for the experts: say what the
+# finding claims instead.
+TLS_CLAIMS = {
+    'has_cleartext': 'The app sends data over HTTP, without encryption.',
+    'tls_misconfigured': 'The app makes HTTPS connections without properly '
+                         'checking the server certificate.',
+    'no_tls_pin_or_transparency': 'The app does not pin the certificate of '
+                                  'its server and does not require '
+                                  'certificate transparency.',
+}
+TLS_RESULT = re.compile(r'MobSF TLS/SSL test "(\w+)" was positive\.')
 MAX_LOCATIONS = 8
 KAPPA_TARGET = 0.6
 
@@ -41,7 +54,10 @@ GUIDE = (
     ('Yang diisi', 'Hanya tiga kolom kuning di lembar Penilaian: Status, '
      'Relevansi, dan Alasan singkat. Kolom lain jangan diubah.'),
     ('Cara menilai', 'Nilai setiap baris dari kolom Bukti. Kerjakan sendiri '
-     'tanpa membahasnya dengan penilai lain. Kode aplikasi boleh dibuka.'),
+     'tanpa membahasnya dengan penilai lain. Kode aplikasi yang diuji '
+     'terlampir dan boleh dibuka.'),
+    ('Klaim alat', 'Kolom Temuan dan Penjelasan alat berisi klaim alat, '
+     'yang bisa saja salah. Tugas Anda menilai apakah klaim itu benar.'),
     ('Pemanasan', 'Kerjakan 10 baris pertama dulu, lalu tanyakan ke peneliti '
      'bila ada definisi yang belum jelas. Setelah itu lanjutkan sampai habis.'),
     ('Status', None),
@@ -65,6 +81,12 @@ GUIDE = (
 
 
 # ---------------------------------------------------------------- sheets
+def sheet_description(text):
+    """Return the tool's explanation without its own test results."""
+    text = text.split(RUNTIME_NOTE)[0].replace(REPORT_NOTE, '.')
+    return TLS_RESULT.sub(lambda m: TLS_CLAIMS.get(m[1], ''), text)
+
+
 def sheet_rows(runs, context=None):
     """Return one blind row per app and finding, for {app: findings}."""
     context = context or {}
@@ -81,7 +103,7 @@ def sheet_rows(runs, context=None):
             rows[key] = {
                 'app': app, 'fingerprint': f['fingerprint'],
                 'title': f['title'],
-                'description': f['description'].split(RUNTIME_NOTE)[0],
+                'description': sheet_description(f['description']),
                 'locations': '\n'.join(shown),
                 'context': context.get(key, '')}
     return list(rows.values())

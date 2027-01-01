@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mobsec import evaluation, labels
+from mobsec import evaluation, labels, normalize
 
 HAS_XLSX = importlib.util.find_spec('openpyxl') is not None
 
@@ -42,6 +42,22 @@ class SheetRowsTest(unittest.TestCase):
             'dvfa': [finding('f1')]})
         self.assertEqual([(r['app'], r['fingerprint']) for r in rows],
                          [('ovaa', 'f1'), ('ovaa', 'f2'), ('dvfa', 'f1')])
+
+    def test_rows_do_not_report_the_result_of_the_tls_tests(self):
+        for test in normalize.TLS_RESULTS:
+            found, = normalize.tls_findings({'tls_tests': {test: True}})
+            rows = labels.sheet_rows({'ovaa': [finding(
+                'f1', description=found['description'])]})
+            self.assertNotIn('positive', rows[0]['description'])
+            self.assertNotIn('MobSF', rows[0]['description'])
+            self.assertTrue(rows[0]['description'])
+
+    def test_rows_do_not_point_to_the_report(self):
+        rows = labels.sheet_rows({'ovaa': [finding(
+            'f1', description='Keys were found. Values are masked here; '
+                              'see the MobSF report.')]})
+        self.assertEqual(rows[0]['description'],
+                         'Keys were found. Values are masked here.')
 
     def test_context_is_added_to_its_own_app_only(self):
         rows = labels.sheet_rows(
