@@ -4,6 +4,7 @@
 |---|---|
 | `runs/<app>.json` | Findings of one complete run (SAST and DAST) per app, ranked by the CVSS baseline. The fixed data set for S-07. |
 | `train.csv` | Labels of the training apps, from documentation and code review. |
+| `validation.csv` | Status of the on-device validation per finding of `runs/`, an input of the model. |
 | `ghera.csv` | S-05 labels from the Ghera benchmark (no relevance). |
 | `context.json` | Evidence shown to the experts (Indonesian). |
 | `expert.csv` | Labels of the test apps, from the experts. Not there yet. |
@@ -102,9 +103,53 @@ experts disagree on go to `discuss.csv`. Fill in the agreed `status` and
 Before the sheets go out, the model must not be tuned on the test apps, and
 the person who trains it should not be one of the experts.
 
+## Risk model
+
+`mobsec/risk_model.py` trains a Random Forest Regression on the relevance
+labels with the features of CD-3 table 3.9. Training needs scikit-learn
+(1.10.0 was used); scoring does not.
+
+```bash
+python3 -m mobsec.risk_model evaluate --seed 2026   # about a minute
+python3 -m mobsec.risk_model train                  # writes mobsec/risk_model.json
+```
+
+It uses the 67 labelled findings in `runs/` (the 68th label belongs to a
+finding that only exists with the S-09 patch). `validation.csv` comes from the
+lab runs of 2026-12-28 and 2026-12-30. Nine findings differ from those runs
+(not reported, or without the DAST evidence); their status follows from the
+evidence recorded in `runs/`.
+
+`evaluate` leaves one app out at a time and chooses the parameters without that
+app, so the scores are not flattered by the choice. NDCG@10 on 2026-12-30,
+lowest and highest of four seeds (2026, 1, 2, 3):
+
+| App left out | CVSS order | Model | Random order (mean) |
+|---|---|---|---|
+| AndroGoat (21) | 0.58 | 0.49 to 0.51 | 0.50 |
+| DVFA (10) | 0.95 | 0.46 to 0.56 | 0.60 |
+| DVMA (36) | 0.58 | 0.69 to 0.70 | 0.58 |
+| Mean | 0.70 | 0.55 to 0.59 | 0.56 |
+
+The model does not beat CVSS, and on average it is no better than a random
+order. It is better on DVMA only. With three apps, each run learns from two,
+and DVFA has only four findings with a relevance above 0. Leaving out the
+validation status gives 0.59 to 0.62, so that feature does not help yet.
+
+Two versions were tried. The first had no order constraints and scored 0.59 to
+0.64, but it ranked a finding first because the validator could *not* confirm
+it. The score may now only rise with the validation status, the severity and
+the CVSS values. That rule was kept although the result is lower. Nothing else
+was tuned on these numbers.
+
+The result that counts for S-07 is the one on Allsafe and OVAA, with the expert
+labels. Once those labels are in and S-07 has been measured, more labelled apps
+are the way to improve the model.
+
 ## Evaluation
 
 ```bash
+python3 -m mobsec.risk_model rank --out model
 python3 -m mobsec.evaluation ndcg --labels labels/expert.csv \
   --run allsafe=labels/runs/allsafe.json --run ovaa=labels/runs/ovaa.json \
   --model-run allsafe=model/allsafe.json --model-run ovaa=model/ovaa.json

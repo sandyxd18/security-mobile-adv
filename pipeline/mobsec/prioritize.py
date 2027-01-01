@@ -1,14 +1,14 @@
 """Prioritization stage.
 
-The default model is the CVSS baseline: findings are ranked by CVSS v3.1
-base score, then by whether the weakness was observed at runtime, then by
-MobSF severity and the number of affected locations. This is the baseline
-the ML model will be compared against (NDCG@10, spec S-07).
+The default is the CVSS baseline: findings are ranked by CVSS v3.1 base
+score, then by whether the weakness was observed at runtime, then by MobSF
+severity and the number of affected locations. The risk model is compared
+against it (NDCG@10, spec S-07).
 
-An ML model can be plugged in with --model module:function. The function
-receives the feature rows (see FEATURES) and returns one score per row,
-higher meaning more urgent. Every run also writes features.csv so labelled
-runs can be collected for training.
+A model is chosen with --model module:function; the Jenkinsfile passes
+mobsec.risk_model:score. The function receives the feature rows (see FEATURES)
+and returns one score per row, higher meaning more urgent. Equal scores keep
+the baseline order. Every run also writes features.csv.
 """
 import csv
 
@@ -61,8 +61,10 @@ def baseline_key(finding):
 def prioritize(findings, spec=None):
     """Set priority_score and priority_rank (1 = most urgent)."""
     rows = [features(f) for f in findings]
-    if spec:
-        scores = list(load(spec)(rows))
+    name = BASELINE
+    if spec and spec != BASELINE:
+        model = load(spec)
+        scores = list(model(rows))
         if len(scores) != len(findings):
             raise ValueError('model returned a different number of scores')
         for finding, value in zip(findings, scores):
@@ -70,13 +72,14 @@ def prioritize(findings, spec=None):
         ordered = sorted(
             findings, key=lambda f: (f['priority_score'], *baseline_key(f)),
             reverse=True)
+        name = getattr(model, 'model_name', spec)
     else:
         for finding in findings:
             finding['priority_score'] = finding['cvss_score']
         ordered = sorted(findings, key=baseline_key, reverse=True)
     for rank, finding in enumerate(ordered, start=1):
         finding['priority_rank'] = rank
-    return ordered, rows, (spec or BASELINE)
+    return ordered, rows, name
 
 
 def write_features(rows, path):

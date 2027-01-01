@@ -1,5 +1,5 @@
 // Android security pipeline: Git -> Build -> SAST -> DAST -> Normalize
-// -> Validate (on-device) -> Prioritize (CVSS baseline) -> Report/e-mail + SQLite.
+// -> Validate (on-device) -> Prioritize (risk model) -> Report/e-mail + SQLite.
 //
 // Job parameters come from the job definition (infra/jenkins/jobs.groovy):
 // APP_NAME, APP_REPO, APP_BUILD (gradle|flutter), APP_PACKAGE, BUILD_ARGS,
@@ -28,6 +28,9 @@ pipeline {
     // Spec S-08: notify both the security team and the developers.
     REPORT_TO = 'security-team@mobsec-lab.local, developers@mobsec-lab.local'
     MOBSEC = 'python3 -m mobsec --out out'
+    // Random Forest (S-07). Set RISK_MODEL=cvss-baseline in the global Jenkins
+    // environment to rank by CVSS instead.
+    RISK_MODEL = "${env.RISK_MODEL ?: 'mobsec.risk_model:score'}"
     MOBSEC_FAULT = "${params.FAULT ?: 'none'}"
   }
   stages {
@@ -83,7 +86,7 @@ pipeline {
     stage('Prioritize') {
       steps {
         catchError(buildResult: 'UNSTABLE', stageResult: 'FAILURE') {
-          sh '$MOBSEC prioritize'
+          sh '$MOBSEC prioritize --model "$RISK_MODEL"'
         }
       }
     }
