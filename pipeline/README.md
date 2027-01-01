@@ -210,9 +210,16 @@ python3 -m mobsec --out out prioritize --model package.module:function
   external-storage listing for M9, captured-traffic and MobSF MITM checks
   for M5, and a differential `WHERE` query against exported providers for
   M4. A finding is `terkonfirmasi` only with evidence, `tidak_terkonfirmasi`
-  only when a scenario ran and found none, and `perlu_pemeriksaan_lanjutan`
-  when no scenario matched or the scenario could not run (rule B-04). Android
-  system connectivity checks are filtered out of the cleartext evidence.
+  only when the device itself refused (access denied to an unguarded
+  component, app not debuggable), and `perlu_pemeriksaan_lanjutan` when no
+  scenario matched, the scenario could not run, or nothing was observed (rule
+  B-04). No traffic or no files during DAST only means that the code may not
+  have run. Android system connectivity checks are filtered out of the
+  cleartext evidence.
+- The emulator's adb runs as root, which passes every permission check. The
+  activity and provider scenarios therefore run as the `shell` user (uid
+  2000). That user holds many `android.*` permissions, so a component guarded
+  by one of those is never confirmed this way.
 - A model receives the feature rows (columns in `prioritize.FEATURES`) and
   returns one score per row, higher meaning more urgent. The CVSS baseline
   ranking stays available for the NDCG@10 comparison (S-07).
@@ -233,18 +240,24 @@ collecting expert labels (S-05, S-07). See `labels/README.md`.
 - Flutter apps ignore the system proxy, so their HTTP(S) traffic is usually
   not captured by the MobSF proxy and TLS results for Flutter apps can be
   false negatives.
+- The MobSF proxy is set for the whole device, so it also sees Android's own
+  traffic. The TLS tests name the contacted hosts and leave out Android and
+  Google domains (`SYSTEM_DOMAINS` in MobSF's `tests_tls.py`). An app that only
+  talks to a Google API is therefore not judged.
 - The risk model does not beat the CVSS order in cross-validation yet (mean
-  NDCG@10 0.55 to 0.59 against 0.70), so S-07 is not met. See
+  NDCG@10 0.57 to 0.61 against 0.70), so S-07 is not met. See
   `labels/README.md`.
 - On-device validation: all 18 confirmed findings that have a reference
   label (AndroGoat and DVMA, `labels/train.csv`, from documentation and
   code review) are correct. The confirmed findings of Allsafe, OVAA and
-  DVFA have no label yet, so S-05 is not settled. It also under-confirms: the egress block (S-14) keeps an app from
-  reaching its real cleartext host, components guarded by a requestable (`normal`) permission
-  are not launched from the adb shell, and SQL injection is only confirmed
-  when a provider answers a path-less query, so these degrade to
-  `tidak_terkonfirmasi` or `perlu_pemeriksaan_lanjutan` rather than a
-  wrong `terkonfirmasi`.
+  DVFA have no label yet, so S-05 is not settled. It also under-confirms: the
+  egress block (S-14) keeps an app from reaching its real cleartext host,
+  components guarded by a requestable (`normal`) permission refuse the `shell`
+  user, and SQL injection is only confirmed when a provider answers a
+  path-less query. These become `perlu_pemeriksaan_lanjutan`.
+- External storage is confirmed only when the app wrote a file during DAST, so
+  the status can differ between builds (DVMA: confirmed in some, in need of
+  review in others).
 
 ## Scenario checks
 

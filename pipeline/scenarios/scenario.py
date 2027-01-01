@@ -377,8 +377,7 @@ def s06(runs):
                        and has_model_inputs(f))
     return [f'S-06 risk score and ranking: {ok}/{total} findings have a numeric '
             f'score, a rank and all model inputs ({pct(ok, total):.1f}%), models '
-            f'{sorted(models)} -> {verdict(total and ok == total)} (with the CVSS '
-            'baseline; the ML model is not trained yet)']
+            f'{sorted(models)} -> {verdict(total and ok == total)}']
 
 
 def s08(runs, messages):

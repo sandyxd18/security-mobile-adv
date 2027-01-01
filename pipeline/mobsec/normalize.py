@@ -14,6 +14,8 @@ from . import cvss
 SEVERITY_RANK = {'info': 0, 'hotspot': 1, 'warning': 2, 'high': 3}
 REPORTED = {'high', 'warning', 'hotspot'}
 TAGS = re.compile(r'<[^>]+>')
+HOST = re.compile(r'[A-Za-z0-9.-]{1,253}')
+MAX_EVIDENCE_HOSTS = 5
 
 MANIFEST_CWE = {
     'clear_text_traffic': 'CWE-319',
@@ -256,9 +258,18 @@ TLS_RESULTS = {
 }
 
 
+def tls_evidence(tests, result):
+    """The test and the app's hosts behind it, as MobSF recorded them."""
+    hosts = [h for h in (tests.get('hosts') or {}).get(result) or []
+             if HOST.fullmatch(str(h))][:MAX_EVIDENCE_HOSTS]
+    evidence = f'tls_tests.{result}=true'
+    return f'{evidence}; hosts: {", ".join(hosts)}' if hosts else evidence
+
+
 def tls_findings(dynamic):
+    tests = dynamic.get('tls_tests') or {}
     for result, (key, cwe, sev, title) in TLS_RESULTS.items():
-        if not (dynamic.get('tls_tests') or {}).get(result):
+        if not tests.get(result):
             continue
         yield new_finding(
             issue_key=key,
@@ -269,7 +280,7 @@ def tls_findings(dynamic):
             description=f'MobSF TLS/SSL test "{result}" was positive.',
             severity=sev,
             cwe=cwe,
-            evidence=f'tls_tests.{result}=true',
+            evidence=tls_evidence(tests, result),
         )
 
 

@@ -60,6 +60,15 @@ class EncodeTest(unittest.TestCase):
         self.assertLess(metric('L'), metric('A'))
         self.assertLess(metric('A'), metric('N'))
 
+    def test_findings_are_scored_when_the_validation_stage_failed(self):
+        # Spec S-17: prioritize reads findings.json then, without a status.
+        unvalidated = finding()
+        del unvalidated['validation_status']
+        ordered, _, _ = prioritize.prioritize(
+            [unvalidated, finding('f2')], 'mobsec.risk_model:score')
+        self.assertEqual(ordered[0]['priority_score'],
+                         ordered[1]['priority_score'])
+
     def test_identity_of_a_finding_is_not_a_feature(self):
         self.assertEqual(self.encode(), self.encode(fp='other'))
 

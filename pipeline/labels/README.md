@@ -120,18 +120,31 @@ lab runs of 2026-12-28 and 2026-12-30. Nine findings differ from those runs
 (not reported, or without the DAST evidence); their status follows from the
 evidence recorded in `runs/`.
 
+On 2027-01-01 two faults of the validator were corrected in `validation.csv`,
+and the model was trained again with the same settings:
+
+- `tls-validation` in AndroGoat, Allsafe and OVAA went from `terkonfirmasi` to
+  `perlu_pemeriksaan_lanjutan`. MobSF's TLS tests used to count the traffic of
+  Android itself, and the recorded runs do not say which host was contacted.
+  The DAST findings on TLS in `runs/` have the same weakness; the labels judge
+  them on the code.
+- All nine `tidak_terkonfirmasi` rows became `perlu_pemeriksaan_lanjutan`:
+  cleartext traffic (5), external storage (3) and a guarded activity of DVMA
+  (1). Seeing nothing during DAST was read as "the weakness is absent". The
+  labels in `train.csv` are judged separately and were not changed.
+
 `evaluate` leaves one app out at a time and chooses the parameters without that
-app, so the scores are not flattered by the choice. NDCG@10 on 2026-12-30,
+app, so the scores are not flattered by the choice. NDCG@10 on 2027-01-01,
 lowest and highest of four seeds (2026, 1, 2, 3):
 
 | App left out | CVSS order | Model | Random order (mean) |
 |---|---|---|---|
 | AndroGoat (21) | 0.58 | 0.49 to 0.51 | 0.50 |
-| DVFA (10) | 0.95 | 0.46 to 0.56 | 0.60 |
+| DVFA (10) | 0.95 | 0.54 to 0.63 | 0.60 |
 | DVMA (36) | 0.58 | 0.69 to 0.70 | 0.58 |
-| Mean | 0.70 | 0.55 to 0.59 | 0.56 |
+| Mean | 0.70 | 0.57 to 0.61 | 0.56 |
 
-The model does not beat CVSS, and on average it is no better than a random
+The model does not beat CVSS, and on average it is hardly better than a random
 order. It is better on DVMA only. With three apps, each run learns from two,
 and DVFA has only four findings with a relevance above 0. Leaving out the
 validation status gives 0.59 to 0.62, so that feature does not help yet.
@@ -139,8 +152,9 @@ validation status gives 0.59 to 0.62, so that feature does not help yet.
 Two versions were tried. The first had no order constraints and scored 0.59 to
 0.64, but it ranked a finding first because the validator could *not* confirm
 it. The score may now only rise with the validation status, the severity and
-the CVSS values. That rule was kept although the result is lower. Nothing else
-was tuned on these numbers.
+the CVSS values. That rule was kept although the result was lower (0.55 to
+0.59; both versions were measured before the corrections of 2027-01-01).
+Nothing else was tuned on these numbers.
 
 The result that counts for S-07 is the one on Allsafe and OVAA, with the expert
 labels. Once those labels are in and S-07 has been measured, more labelled apps

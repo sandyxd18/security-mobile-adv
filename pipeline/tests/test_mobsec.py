@@ -140,6 +140,18 @@ class NormalizeTest(unittest.TestCase):
         self.assertEqual(f['source'], 'sast+dast')
         self.assertIn('screenshot expact-0.png', f['evidence'])
 
+    def test_tls_evidence_names_the_hosts(self):
+        dynamic = {'tls_tests': {
+            'tls_misconfigured': True, 'has_cleartext': True,
+            'hosts': {'tls_misconfigured': ['api.example.com', 'x<b>'],
+                      'has_cleartext': []}}}
+        evidence = {f['issue_key']: f['evidence']
+                    for f in normalize.tls_findings(dynamic)}
+        self.assertEqual(evidence, {
+            'tls-validation':
+                'tls_tests.tls_misconfigured=true; hosts: api.example.com',
+            'cleartext-traffic': 'tls_tests.has_cleartext=true'})
+
     def test_tls_code_rule_keyed(self):
         f = self.by_key['tls-validation']
         self.assertEqual(f['source'], 'sast')
