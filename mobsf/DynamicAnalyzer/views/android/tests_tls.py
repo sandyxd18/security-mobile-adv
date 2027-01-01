@@ -16,26 +16,54 @@ from mobsf.DynamicAnalyzer.tools.webproxy import (
 )
 
 
-HTTPS = re.compile(r'(GET|POST|HEAD|PUT|DELETE|'
-                   r'CONNECT|OPTIONS|TRACE|PATCH) https:\/\/')
-HTTP = re.compile(r'(GET|POST|HEAD|PUT|DELETE|'
-                  r'CONNECT|OPTIONS|TRACE|PATCH) http:\/\/')
+# A request line as written by mitm_capture.py. Anchored to the line start, so
+# a URL in a header or a body is not taken for a request.
+REQUEST = re.compile(
+    r'^(?:GET|POST|HEAD|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH) '
+    r'(https?)://([A-Za-z0-9.-]{1,253})(?::\d{1,5})?(?:[/?# ]|$)',
+    re.MULTILINE)
+# The proxy is set for the whole device, so it also sees Android and Google
+# Play services. The connectivity check, for one, accepts any certificate.
+# Traffic to these domains cannot be attributed to the app under test.
+SYSTEM_DOMAINS = (
+    'android.com',
+    'google.com',
+    'googleapis.com',
+    'gstatic.com',
+    'gvt1.com',
+    'gvt2.com',
+)
+MAX_HOSTS = 50
 logger = logging.getLogger(__name__)
 
 
-def detect_traffic(data):
-    """Detect Traffic."""
-    status = {
-        'http': False,
-        'https': False,
-    }
-    if not data:
-        return status
-    if HTTPS.search(data):
-        status['https'] = True
-    if HTTP.search(data):
-        status['http'] = True
-    return status
+def is_system_host(host):
+    """Check if the host belongs to Android or Google Play services."""
+    return any(host == domain or host.endswith(f'.{domain}')
+               for domain in SYSTEM_DOMAINS)
+
+
+def app_hosts(data):
+    """Hosts requested over http and https, without the system's own."""
+    hosts = {'http': set(), 'https': set()}
+    for scheme, host in REQUEST.findall(data or ''):
+        host = host.lower().rstrip('.')
+        if host and not is_system_host(host):
+            hosts[scheme].add(host)
+    return {scheme: sorted(found)[:MAX_HOSTS]
+            for scheme, found in hosts.items()}
+
+
+def record_traffic(test_status, test, data):
+    """Mark the test positive when the app, not the system, used TLS."""
+    found = app_hosts(data)
+    for key, hosts in (('has_cleartext', found['http']),
+                       (test, found['https'])):
+        if not hosts:
+            continue
+        test_status[key] = True
+        known = test_status['hosts'].get(key, [])
+        test_status['hosts'][key] = sorted({*known, *hosts})[:MAX_HOSTS]
 
 
 def run_tls_tests(request, md5_hash, env, package, test_pkg, duration):
@@ -45,6 +73,7 @@ def run_tls_tests(request, md5_hash, env, package, test_pkg, duration):
         'no_tls_pin_or_transparency': False,
         'pin_or_transparency_bypassed': False,
         'has_cleartext': False,
+        'hosts': {},
     }
     version = env.get_android_version()
     env.enable_adb_reverse_tcp(version)
@@ -57,12 +86,7 @@ def run_tls_tests(request, md5_hash, env, package, test_pkg, duration):
     env.run_app(package)
     env.wait(duration)
     stop_httptools()
-    traffic = get_traffic(test_pkg)
-    res = detect_traffic(traffic)
-    if res['http']:
-        test_status['has_cleartext'] = True
-    if res['https']:
-        test_status['tls_misconfigured'] = True
+    record_traffic(test_status, 'tls_misconfigured', get_traffic(test_pkg))
     # Test 2: Install Root CA, Run App, No TLS Pinning Bypass
     env.adb_command(['am', 'force-stop', package], True)
     logger.info('Running TLS Pinning/Certificate Transparency Test')
@@ -70,12 +94,7 @@ def run_tls_tests(request, md5_hash, env, package, test_pkg, duration):
     env.run_app(package)
     env.wait(duration)
     stop_httptools()
-    traffic = get_traffic(test_pkg)
-    res = detect_traffic(traffic)
-    if res['http']:
-        test_status['has_cleartext'] = True
-    if res['https']:
-        test_status['no_tls_pin_or_transparency'] = True
+    record_traffic(test_status, 'no_tls_pin_or_transparency', get_traffic(test_pkg))
     # Test 3: MobSF TLS Pinning Bypass Check
     env.adb_command(['am', 'force-stop', package], True)
     logger.info('Running TLS Pinning/Certificate Transparency Bypass Test')
@@ -97,12 +116,7 @@ def run_tls_tests(request, md5_hash, env, package, test_pkg, duration):
     finally:
         Frida.close_active(md5_hash, env.identifier, package)
     stop_httptools()
-    traffic = get_traffic(test_pkg)
-    res = detect_traffic(traffic)
-    if res['http']:
-        test_status['has_cleartext'] = True
-    if res['https']:
-        test_status['pin_or_transparency_bypassed'] = True
+    record_traffic(test_status, 'pin_or_transparency_bypassed', get_traffic(test_pkg))
     env.adb_command(['am', 'force-stop', package], True)
     out = Path(settings.UPLD_DIR) / md5_hash / 'mobsf_tls_tests.json'
     with out.open('w', encoding='utf-8') as target:

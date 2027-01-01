@@ -6,10 +6,11 @@ returns whether evidence was found. Status follows the terms of CD-2 and the
 rule of B-04:
 
 - ``terkonfirmasi``: the scenario ran to completion and found evidence.
-- ``tidak_terkonfirmasi``: the scenario ran but found no evidence.
-- ``perlu_pemeriksaan_lanjutan``: no scenario matched, or the scenario could
-  not be run (for example the device dropped out). A failed test is never
-  read as "the weakness is absent".
+- ``tidak_terkonfirmasi``: the device itself refused, for example access was
+  denied to an unguarded component.
+- ``perlu_pemeriksaan_lanjutan``: no scenario matched, the scenario could not
+  be run (for example the device dropped out), or nothing was observed. A
+  failed or empty test is never read as "the weakness is absent".
 
 Plug it into the pipeline with ``validate --validator mobsec.validator:run``.
 ``run`` builds the device from the environment (the same variables DAST uses),
@@ -18,6 +19,7 @@ so the stub plug-in interface of :mod:`mobsec.validate` stays unchanged.
 import logging
 import os
 import re
+import shlex
 import subprocess
 from datetime import datetime
 
@@ -35,7 +37,12 @@ SYSTEM_HTTP_HOSTS = (
     'goo.gl', 'www.w3.org',
 )
 COMPONENT_TITLE = re.compile(
-    r'(Activity|Service|Content Provider|Broadcast Receiver)\s*\(')
+    r'(Activity|Service|Content Provider|Broadcast Receiver)\s*\(([^)]*)\)?')
+# Names come from the APK, and adb shell passes them to a shell.
+COMPONENT_NAME = re.compile(r'[\w.$]+')
+AUTHORITY = re.compile(r'[\w.-]+')
+GUARD = re.compile(r'exported:Permission: ([\w.]+)')
+SHELL_UID = '2000'
 # `dumpsys package providers` authority section (Android 11):
 #   [the.authority]:
 #       Provider{hash package/.ClassName}
@@ -62,6 +69,7 @@ class Device:
         self.serial = serial
         self.package = package
         self.timeout = timeout
+        self._is_root = None
 
     @property
     def ready(self):
@@ -80,6 +88,18 @@ class Device:
     def shell(self, *args, timeout=None):
         """Run an adb shell command and return the completed process."""
         return self._run(['shell', *args], timeout=timeout)
+
+    def shell_as_app(self, *args, timeout=None):
+        """Run a command without root, to test what another app could do.
+
+        The emulator's adb runs as root, which passes every permission check.
+        The shell user is denied permissions that only apps define.
+        """
+        if self._is_root is None:
+            uid = self.shell('id', '-u', timeout=30).stdout.strip()
+            self._is_root = uid == '0'
+        prefix = ('su', SHELL_UID) if self._is_root else ()
+        return self.shell(*prefix, *args, timeout=timeout)
 
     def connect(self):
         """Attach to the emulator; raise ScenarioError when unreachable."""
@@ -100,7 +120,8 @@ class Device:
         for authority, package, cls in PROVIDER_BLOCK.findall(reply.stdout):
             if package != self.package or cls.startswith(FRAMEWORK_PROVIDER):
                 continue
-            authorities.append((authority, cls))
+            if AUTHORITY.fullmatch(authority):
+                authorities.append((authority, cls))
         return authorities
 
 
@@ -111,16 +132,54 @@ def component_type(finding):
     return match.group(1) if match else ''
 
 
+def component_name(finding):
+    """Class of the exported component.
+
+    It is read from the title, because a component guarded by a permission
+    has the permission in its issue key.
+    """
+    match = COMPONENT_TITLE.match(finding.get('title', ''))
+    name = match.group(2) if match else ''
+    if not COMPONENT_NAME.fullmatch(name):
+        raise ScenarioError('no usable component name in the finding')
+    return name
+
+
+def guard(finding):
+    """Permission that protects the component, or an empty string."""
+    match = GUARD.match(finding['issue_key'])
+    return match.group(1) if match else ''
+
+
+def denied(finding, evidence):
+    """Result for a component that refused the shell user."""
+    permission = guard(finding)
+    if permission:
+        raise ScenarioError(
+            f'guarded by {permission}; another app may be able to request it')
+    return False, evidence
+
+
+def reached(finding, evidence):
+    """Result for a component that answered the shell user."""
+    permission = guard(finding)
+    if permission.startswith('android.'):
+        raise ScenarioError(
+            f'guarded by {permission}, which the shell user may hold')
+    return True, evidence
+
+
 def scenario_exported_activity(device, finding):
-    """M8: launch the exported activity as another app (adb shell uid)."""
-    component = finding['issue_key'].split(':', 1)[1]
-    reply = device.shell(
-        'am', 'start', '-n', f'{device.package}/{component}', timeout=60)
+    """M8: launch the exported activity as a user other than the app."""
+    component = component_name(finding)
+    reply = device.shell_as_app(
+        'am', 'start', '-n', shlex.quote(f'{device.package}/{component}'),
+        timeout=60)
     out = f'{reply.stdout}\n{reply.stderr}'
-    if 'Permission Denial' in out or 'does not exist' in out:
-        return False, f'am start refused: {clip(out)}'
-    if 'Starting:' in out or 'Status: ok' in out:
-        return True, f'am start launched {component}'
+    if 'Permission Denial' in out:
+        return denied(finding, f'am start refused: {clip(out)}')
+    if 'Error' not in out and ('Starting:' in out or 'Status: ok' in out):
+        return reached(finding, f'am start launched {component}')
     raise ScenarioError(f'am start gave no verdict: {clip(out)}')
 
 
@@ -130,28 +189,44 @@ def scenario_debuggable(device, finding):
     out = f'{reply.stdout}\n{reply.stderr}'
     if reply.returncode == 0 and 'run-as:' not in out and reply.stdout.strip():
         return True, f'run-as {device.package}: {clip(reply.stdout)}'
-    return False, f'run-as refused: {clip(out)}'
+    if 'not debuggable' in out:
+        return False, f'run-as refused: {clip(out)}'
+    raise ScenarioError(f'run-as gave no verdict: {clip(out)}')
+
+
+def proxy_hosts(finding, test):
+    """The app's hosts that MobSF recorded for one of its TLS tests."""
+    match = re.search(rf'tls_tests\.{test}=true; hosts: ([^;]+)',
+                      finding.get('evidence') or '')
+    return match.group(1).strip() if match else ''
 
 
 def scenario_cleartext(device, finding):
     """M5: the app itself requested an http URL during the run."""
+    hosts = proxy_hosts(finding, 'has_cleartext')
+    if hosts:
+        return True, clip(f'app sent cleartext HTTP to {hosts}')
     http = [u for u in finding.get('locations', []) if str(u).startswith('http://')]
     if not http:
         raise ScenarioError('no captured traffic to judge')
     real = [u for u in http if not is_system_host(u)]
     if real:
         return True, f'app requested {real[0]}'
-    return False, 'only Android system connectivity checks were cleartext'
+    raise ScenarioError('only Android system connectivity checks were '
+                        'cleartext; the app itself sent no request')
 
 
 def scenario_tls(device, finding):
-    """M5: MobSF's MITM test saw the app accept an untrusted certificate."""
-    evidence = finding.get('evidence', '')
-    if 'tls_misconfigured=true' in evidence:
-        return True, 'MITM test: app completed TLS with an untrusted certificate'
-    if finding.get('confirmed_dynamic'):
-        return True, clip(evidence)
-    raise ScenarioError('no DAST TLS result for this finding')
+    """M5: MobSF's MITM test saw the app accept an untrusted certificate.
+
+    Without the host the result is not proof: the proxy is set for the whole
+    device, and Android's own connectivity check accepts any certificate.
+    """
+    hosts = proxy_hosts(finding, 'tls_misconfigured')
+    if hosts:
+        return True, clip('MITM test: app completed TLS with an untrusted '
+                          f'certificate for {hosts}')
+    raise ScenarioError('no TLS connection of the app itself was recorded')
 
 
 def scenario_external_storage(device, finding):
@@ -162,7 +237,8 @@ def scenario_external_storage(device, finding):
              if line.strip() and not line.rstrip().endswith(':')]
     if reply.returncode == 0 and files:
         return True, f'{target}: {clip(", ".join(files[:10]))}'
-    return False, f'no app files under {target}'
+    # The code that writes may not have run during DAST.
+    raise ScenarioError(f'no app files under {target}')
 
 
 def scenario_sql_injection(device, finding):
@@ -172,10 +248,10 @@ def scenario_sql_injection(device, finding):
         raise ScenarioError('no exported content provider to query')
     for authority, _ in authorities:
         uri = f'content://{authority}'
-        false = device.shell('content', 'query', '--uri', uri,
-                             '--where', '1=0', timeout=30)
-        true = device.shell('content', 'query', '--uri', uri,
-                            '--where', '1=1', timeout=30)
+        false = device.shell_as_app('content', 'query', '--uri', uri,
+                                    '--where', '1=0', timeout=30)
+        true = device.shell_as_app('content', 'query', '--uri', uri,
+                                   '--where', '1=1', timeout=30)
         if 'Row:' in true.stdout and 'Row:' not in false.stdout:
             return True, f'{uri}: WHERE 1=1 returned rows, WHERE 1=0 did not'
     raise ScenarioError(
@@ -184,17 +260,21 @@ def scenario_sql_injection(device, finding):
 
 def scenario_exported_provider(device, finding):
     """M8: an exported content provider is reachable by any other app."""
-    component = finding['issue_key'].split(':', 1)[1].rsplit('.', 1)[-1]
+    component = component_name(finding).rsplit('.', 1)[-1]
     match = [a for a, cls in device.provider_authorities()
              if cls.rsplit('.', 1)[-1] == component]
     if not match:
         raise ScenarioError(f'no authority registered for {component}')
     uri = f'content://{match[0]}'
-    reply = device.shell('content', 'query', '--uri', uri, timeout=30)
+    reply = device.shell_as_app('content', 'query', '--uri', uri, timeout=30)
     out = f'{reply.stdout}\n{reply.stderr}'
     if 'Permission Denial' in out or 'SecurityException' in out:
-        return False, f'{uri}: access denied'
-    return True, f'{uri} reachable by any app (no permission enforced)'
+        return denied(finding, f'{uri}: access denied')
+    # An error raised by the provider itself also means it was reached.
+    if not any(sign in out for sign in ('Row:', 'No result found', 'Exception')):
+        raise ScenarioError(f'{uri} gave no verdict: {clip(out)}')
+    return reached(
+        finding, f'{uri} reachable by any app (no permission enforced)')
 
 
 # issue key (or a predicate) -> (OWASP category, scenario function)
