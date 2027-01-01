@@ -1,8 +1,9 @@
-# MobSF Agent Guidelines
+# Security Mobile Adv: coding and security rules
 
-MobSF is a security analysis platform. Every code path processes attacker-supplied
-input (APKs, ZIPs, IPAs, manifests) from authenticated but potentially malicious
-users. Security must be the default, not an afterthought.
+This project analyses Android apps for security weaknesses. Every code path
+processes attacker-supplied input (APKs, ZIPs, IPAs, manifests) from
+authenticated but potentially malicious users. Security must be the default,
+not an afterthought. New team members start with `docs/PANDUAN-TIM.md`.
 
 ---
 
@@ -240,7 +241,7 @@ is written through the symlink to an arbitrary location.
 `os.path.realpath` resolves both — but even `realpath`-based checks that run before
 extraction have a TOCTOU window.
 
-Use Python 3.12's built-in filter instead (MobSF requires `python = "^3.12"`):
+Use Python 3.12's built-in filter instead (the project requires `python = "^3.12"`):
 
 ```python
 # Correct — per-member, type-aware, symlink-aware
@@ -282,7 +283,7 @@ validation and validate per-member before calling `zip_ref.extract(member, dest)
 ## Import Conventions
 
 When adding new imports, maintain alphabetical order within each import group to satisfy
-`flake8-import-order`. Group order: stdlib → third-party → Django → local MobSF.
+`flake8-import-order`. Group order: stdlib → third-party → Django → local (`mobsf`).
 
 ---
 

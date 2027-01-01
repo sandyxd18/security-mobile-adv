@@ -71,7 +71,7 @@ classes-error.zip
 .tox
 .python-version
 
-#MobSF Files
+#Local engine files
 mobsf/debug.log
 mobsf/uploads/
 mobsf/db.sqlite3
@@ -80,3 +80,6 @@ mobsf/StaticAnalyzer/migrations
 mobsf/MobSF/windows_vm_priv_key.asc
 mobsf/setup_done.txt
 TODO.md
+
+# Local pipeline runs
+pipeline/out/

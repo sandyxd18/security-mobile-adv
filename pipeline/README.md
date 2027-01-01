@@ -1,15 +1,16 @@
-# SAST + DAST pipeline simulation (security-mobile-adv)
+# Pipeline and lab
 
-Simulates the flow from the design document (old and new system
-architecture):
+The flow from the design document (CD-3). "The engine" is the analysis engine
+in `mobsf/`; its file, variable and header names keep their original prefix
+(see `NOTICE.md`).
 
 ```
-Git push -> Jenkins -> Build APK -> SAST (MobSF REST API)
-         -> DAST (MobSF + Frida, Android API 30 emulator)
+Git push -> Jenkins -> Build APK -> SAST (engine REST API)
+         -> DAST (engine + Frida, Android API 30 emulator)
          -> Normalization, deduplication, CVSS v3.1
          -> [Validation]       (on-device scenarios: M4/M5/M8/M9)
          -> [ML prioritization] (Random Forest, or the CVSS baseline)
-         -> Output: dashboard in MobSF, combined PDF, HTML summary,
+         -> Output: web dashboard, combined PDF, HTML summary,
             findings.csv, e-mail (Mailpit), SQLite
 ```
 
@@ -17,28 +18,28 @@ Git push -> Jenkins -> Build APK -> SAST (MobSF REST API)
 
 | Component | Where | Notes |
 |---|---|---|
-| VM `mobsec-lab` (Ubuntu 24.04, VirtualBox) | host, CPUs 0-5 | HTTPS: MobSF :8000, Jenkins :8080, Mailpit :8025; Git in `/srv/git` |
+| VM `mobsec-lab` (Ubuntu 24.04, VirtualBox) | host, CPUs 0-5 | HTTPS: engine :8000, Jenkins :8080, Mailpit :8025; Git in `/srv/git` |
 | AVD `mobsf-api30` (google_apis x86_64) | host, CPUs 6-11 | adb 5555 on host loopback, reached only through the adb TLS relay |
 | adb TLS relay | host :5565 and VM :15555 | mutual TLS 1.3 (lab CA); the VM uses `127.0.0.1:15555` as emulator serial |
-| MobSF proxy :1337 | VM, loopback | the device reaches it through `adb reverse`, inside the TLS relay |
-| Egress gateway :3128 | VM, loopback | MobSF's upstream proxy; deny by default, logs every attempt |
+| Engine proxy :1337 | VM, loopback | the device reaches it through `adb reverse`, inside the TLS relay |
+| Egress gateway :3128 | VM, loopback | the engine's upstream proxy; deny by default, logs every attempt |
 
 VM ports forwarded to host `127.0.0.1`: ssh 2222, and HTTPS 8000, 8080, 8025.
 
 ### Security controls (specs S-12, S-13, S-14)
 
-- **Access (S-12).** MobSF and Jenkins require a login; Mailpit's UI and
+- **Access (S-12).** The engine and Jenkins require a login; Mailpit's UI and
   API need HTTP basic auth (password generated into
   `/etc/mobsec-lab/mailpit.secret`, mode 0640 root:lab user).
 - **Channels (S-13).** A lab CA (`25-tls.sh`, `/etc/mobsec-lab/pki`, root
-  only) issues the certificates. nginx terminates TLS for MobSF and Jenkins,
+  only) issues the certificates. nginx terminates TLS for the engine and Jenkins,
   which listen on loopback only; Mailpit serves its UI over TLS and requires
   STARTTLS on SMTP, and the pipeline refuses to send mail without it. adb,
   which has no TLS of its own, runs through `infra/tls_relay.py`. Only SSH
   and TLS listen beyond loopback, and nftables (`45-isolation.sh`) drops the
   backend ports from other interfaces and lets the VM open only the relay
   port on the host (10.0.2.2 is host loopback under VirtualBox NAT).
-  Secrets, the MobSF data directory, Jenkins home and the pipeline database
+  Secrets, the engine's data directory, Jenkins home and the pipeline database
   are closed to other users (`UMask=0027`, `o-rwx`).
 - **DAST isolation (S-14).** The emulator gets an iptables chain after
   every boot (`connect_emulator.sh`) that rejects every outbound packet
@@ -47,7 +48,7 @@ VM ports forwarded to host `127.0.0.1`: ssh 2222, and HTTPS 8000, 8080, 8025.
   `infra/egress_gateway.py`, which answers anything not on
   `/etc/mobsec-lab/egress-allow.txt` (empty = deny all) locally with 403.
   For HTTPS it completes TLS with a self-signed sinkhole certificate, so
-  MobSF still records the request while nothing leaves the lab.
+  the engine still records the request while nothing leaves the lab.
   Every attempt is logged to `/var/log/mobsec-egress/egress.jsonl`.
 
 Import `/etc/mobsec-lab/pki/ca.crt` into the host browser to open the UIs
@@ -65,7 +66,7 @@ Two findings from building the lab:
    start because `VBoxHeadless` is setuid root.
 
 The AVD also needs dm-verity disabled once (`connect_emulator.sh --prepare`),
-otherwise MobSF cannot remount `/system`, falls back to Frida Gadget mode,
+otherwise the engine cannot remount `/system`, falls back to Frida Gadget mode,
 and the TLS/SSL tests are unavailable.
 
 ## Layout
@@ -74,7 +75,7 @@ and the TLS/SSL tests are unavailable.
 pipeline/
   Jenkinsfile              Jenkins stages
   mobsec/                  Python package (standard library only)
-    mobsf.py               MobSF REST client
+    mobsf.py               engine REST client
     sast.py, dast.py       SAST and DAST stages
     normalize.py           common finding schema, dedup, SAST-DAST correlation
     cvss.py                CVSS v3.1 calculator + vectors per CWE
@@ -138,14 +139,14 @@ also be started from the Jenkins UI.
 
 | File | Content |
 |---|---|
-| `sast.json`, `dast.json` | raw MobSF reports |
+| `sast.json`, `dast.json` | raw engine reports |
 | `dast_notes.json` | optional DAST steps that did not complete |
 | `findings.json` | normalized findings + raw finding count |
 | `validated.json`, `prioritized.json` | validation and prioritization output |
 | `features.csv` | per-finding features for model training (`label` left empty) |
 | `summary.html`, `findings.csv` | report; e-mailed to Mailpit |
 | `security_report.pdf` | combined SAST + DAST + validation PDF; e-mailed |
-| `static_report.pdf` | MobSF SAST PDF; e-mailed |
+| `static_report.pdf` | SAST PDF; e-mailed |
 | `stages.json`, `run.json` | status and duration per stage, run summary |
 
 The SQLite database is `~/mobsec-pipeline/pipeline.db` in the VM, with tables
@@ -154,7 +155,7 @@ The SQLite database is `~/mobsec-pipeline/pipeline.db` in the VM, with tables
 
 ## Dashboard and combined PDF
 
-MobSF shows the stored runs at `/pipeline/` (Django app `mobsf/Pipeline`),
+The web interface shows the stored runs at `/pipeline/` (Django app `mobsf/Pipeline`),
 for every logged-in role:
 
 | Page | Content |
@@ -167,13 +168,13 @@ for every logged-in role:
 | `/pipeline/run/<id>/pdf/` | combined PDF |
 
 - `MOBSF_PIPELINE_DB` (set by `20-mobsf.sh`) names the pipeline database.
-  MobSF opens it with `mode=ro` and never migrates it: `mobsec/db.py` owns
+  The engine opens it with `mode=ro` and never migrates it: `mobsec/db.py` owns
   the schema, and the Django tests fill the tables through that module so a
   schema change that breaks the dashboard fails there.
 - The report stage runs before the run is stored, so it posts the run to
   `POST /api/v1/pipeline/report_pdf` (API key, form field `report` with
   `run`, `findings`, `stages` and `retest` as JSON) and gets the same PDF as
-  the download button. When MobSF cannot render it, the stage records the
+  the download button. When the engine cannot render it, the stage records the
   reason and the e-mail still goes out without that attachment.
 - `validation_results.validator` holds `<validator>:<scenario>`. Runs stored
   before 2026-12-30 have no scenario name.
@@ -187,8 +188,8 @@ for every logged-in role:
 - Exported activities are correlated per class (`exported:<class>`) between
   the manifest and the exported activity tester.
 - The CVSS v3.1 vector comes from a per-CWE table (`cvss.CWE_VECTORS`), or
-  from the MobSF severity when the CWE is not in the table; the score is
-  computed with the FIRST specification formulas. MobSF's own CVSS number is
+  from the engine's severity when the CWE is not in the table; the score is
+  computed with the FIRST specification formulas. The engine's own CVSS number is
   kept in `mobsf_cvss`, and `cvss_source` records where the vector came from.
 - Secret values are masked before they reach the report or the database.
 
@@ -207,7 +208,7 @@ python3 -m mobsec --out out prioritize --model package.module:function
   `MOBSEC_PACKAGE`) and runs one scenario per finding type:
   exported activity (`am start`) and exported provider (`content query`)
   for M8, `run-as` of the private directory for debuggable apps (M8),
-  external-storage listing for M9, captured-traffic and MobSF MITM checks
+  external-storage listing for M9, captured-traffic and the engine's MITM checks
   for M5, and a differential `WHERE` query against exported providers for
   M4. A finding is `terkonfirmasi` only with evidence, `tidak_terkonfirmasi`
   only when the device itself refused (access denied to an unguarded
@@ -236,13 +237,13 @@ collecting expert labels (S-05, S-07). See `labels/README.md`.
 
 ## Known limitations
 
-- MobSF DAST supports Android up to API 30.
+- DAST supports Android up to API 30.
 - Flutter apps ignore the system proxy, so their HTTP(S) traffic is usually
-  not captured by the MobSF proxy and TLS results for Flutter apps can be
+  not captured by the engine's proxy and TLS results for Flutter apps can be
   false negatives.
-- The MobSF proxy is set for the whole device, so it also sees Android's own
+- The engine's proxy is set for the whole device, so it also sees Android's own
   traffic. The TLS tests name the contacted hosts and leave out Android and
-  Google domains (`SYSTEM_DOMAINS` in MobSF's `tests_tls.py`). An app that only
+  Google domains (`SYSTEM_DOMAINS` in the engine's `tests_tls.py`). An app that only
   talks to a Google API is therefore not judged.
 - The risk model does not beat the CVSS order in cross-validation yet (mean
   NDCG@10 0.57 to 0.61 against 0.70), so S-07 is not met. See
@@ -275,7 +276,7 @@ emulator process that leave the host (target: none).
 cd pipeline && python3 -m unittest discover -s tests
 ```
 
-The dashboard tests need MobSF's environment (from the repository root):
+The dashboard tests need the engine's environment (from the repository root):
 
 ```bash
 python3 manage.py test mobsf.Pipeline
