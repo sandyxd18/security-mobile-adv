@@ -3,7 +3,7 @@ from unittest import mock
 
 from django.contrib.auth.models import User
 from django.template.loader import get_template
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 
 from mobsf.DynamicAnalyzer.views.android import report_pdf
 from mobsf.StaticAnalyzer.views.common.pdf import render_html_to_pdf
@@ -110,6 +110,7 @@ class DynamicPdfContextTests(TestCase):
         self.assertTrue(pdf.startswith(b'%PDF'))
 
 
+@override_settings(DISABLE_AUTHENTICATION=False)
 class DynamicPdfViewTests(TestCase):
 
     def setUp(self):

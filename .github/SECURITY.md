@@ -1,12 +1,14 @@
 # Security Policy
 
-Keeping MobSF updated to the latest version is essential for ensuring security and stability.
-
 ## Reporting a Vulnerability
 
-Please report all security issues [here](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/new). We believe in coordinated and responsible disclosure.
+Do not open a public issue for a vulnerability. Contact the owner of this
+repository through their GitHub profile.
 
 ## Past Security Issues
+
+These issues were found in the analysis engine before this project started (see
+[NOTICE.md](../NOTICE.md)). The list shows which mistakes to watch for.
 
 | Vulnerability | Affected Versions |
 | ------- | ------------------ |

@@ -1,1 +1,2 @@
-Github Issues are ONLY for reporting bugs and feature requests. For support, questions, queries and discussions use our slack channel. [Join MobSF Slack Channel](https://join.slack.com/t/mobsf/shared_invite/zt-3ephptj6c-OuDMatJ9z9MT0T_Vb~l2pg)
+Open an issue for bugs, tasks and questions. Team members start with
+[docs/PANDUAN-TIM.md](../docs/PANDUAN-TIM.md).

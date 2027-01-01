@@ -54,10 +54,10 @@ sheet, and the expert label replaces the one in `train.csv`.
 [Ghera](https://bitbucket.org/secure-it-i/android-app-vulnerability-benchmarks)
 (BSD-3, commit `ea1dbe2`) has a vulnerable and a secure version of each app,
 so it gives wrong detections that are certain, which the test apps cannot. On
-2026-12-07 MobSF scanned all 122 benign and secure APKs (static only):
+2026-12-07 the engine scanned all 122 benign and secure APKs (static only):
 
 - 59 benchmarks have both versions.
-- In 19, MobSF reports the weakness in the vulnerable version only.
+- In 19, the engine reports the weakness in the vulnerable version only.
 - In 7, it reports the same finding in both. Comparing the code showed that the
   finding in the secure version is wrong in 6.
 - In the other 33 it reports nothing about the weakness, or the finding was
@@ -124,7 +124,7 @@ On 2027-01-01 two faults of the validator were corrected in `validation.csv`,
 and the model was trained again with the same settings:
 
 - `tls-validation` in AndroGoat, Allsafe and OVAA went from `terkonfirmasi` to
-  `perlu_pemeriksaan_lanjutan`. MobSF's TLS tests used to count the traffic of
+  `perlu_pemeriksaan_lanjutan`. The engine's TLS tests used to count the traffic of
   Android itself, and the recorded runs do not say which host was contacted.
   The DAST findings on TLS in `runs/` have the same weakness; the labels judge
   them on the code.

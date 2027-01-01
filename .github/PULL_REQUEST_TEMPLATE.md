@@ -1,20 +1,15 @@
-<!-- Thank you for your contribution to MobSF! -->
+### What changed and why
 
-### Describe the Pull Request
 
-```
-DESCRIBE THE DETAILS OF PULL REQUEST HERE
-```
 
-### Checklist for PR
+### Scenarios
 
-- [ ] Run MobSF unit tests and lint `tox -e lint,test`
-- [ ] Tested Working on Linux, Mac, Windows, and Docker
-- [ ] Add unit test for any new Web API (Refer: `StaticAnalyzer/tests.py`)
-- [ ] Make sure tests are passing on your PR [![MobSF tests](https://github.com/MobSF/Mobile-Security-Framework-MobSF/workflows/MobSF%20tests/badge.svg?branch=master)](https://github.com/MobSF/Mobile-Security-Framework-MobSF/actions)
+<!-- For example S-04. Does it need a run in the lab? -->
 
-### Additional Comments (if any)
+### Checklist
 
-```
-DESCRIBE HERE
-```
+- [ ] Pipeline tests pass and `tox -e lint` is clean
+- [ ] New behaviour has a test
+- [ ] The finding format, statuses, database tables and `labels/runs/` are unchanged, or the team agreed
+- [ ] The documentation is up to date
+- [ ] No passwords, tokens or personal data
