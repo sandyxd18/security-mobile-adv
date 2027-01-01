@@ -12,6 +12,10 @@ These issues were found in the analysis engine before this project started (see
 
 | Vulnerability | Affected Versions |
 | ------- | ------------------ |
+| [REST API authentication bypass via SCRIPT_NAME HTTP header in default Gunicorn setup](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/GHSA-f68m-hf2x-98m8) | `<=4.6.9` |
+| [REST API authentication bypass when MobSF is served under a WSGI URL prefix (SCRIPT_NAME)](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/GHSA-6mhq-7cc6-h63j) | `<=4.6.9` |
+| [Per-file size limit bypass and unbounded decompression in unzip() via duplicate ZIP entry names](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/GHSA-v8gx-hcw5-8gf6) | `<=4.6.9` |
+| [apktool decompile path has no archive size cap — zip-bomb bypass of the CVE-2026-68924 fix](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/GHSA-4xvm-frr6-5g2v) | `<=4.6.9` |
 | [Stored XSS from manifest activity names / deeplink schemes in the Android dynamic analyzer](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/GHSA-2pfr-pfcp-pv44) | `<=4.6.5` |
 | [Stored XSS from the analyzed iOS app in the iOS API Monitor (marker injection)](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/GHSA-6p6x-gx77-3gv3) | `<=4.6.5` |
 | [Stored XSS from the analyzed Android app in the Live API Monitor](https://github.com/MobSF/Mobile-Security-Framework-MobSF/security/advisories/GHSA-q882-9g6p-v5f2) | `<=4.6.5` |
@@ -45,6 +49,6 @@ These issues were found in the analysis engine before this project started (see
 | [Arbitrary Local file read in APK icon resource](https://github.com/MobSF/Mobile-Security-Framework-MobSF/commit/a58f8a8c0aa49e1581d97e19e8e2255ca96cd838)  | `>=1.0.4, <=3.9.2` |
 | [Remote Code Execution via arbitrary file overwrite vulnerability in apktool <2.9.2](https://github.com/MobSF/Mobile-Security-Framework-MobSF/commit/19c1b55c2c59596f2d43439926c9dc976cbeaec4),  [[CVE-2024-21633]](https://github.com/0x33c0unt/CVE-2024-21633) | `<=3.9.1` |
 | [Arbitrary Local file read regression](https://github.com/MobSF/Mobile-Security-Framework-MobSF/issues/1197)  | `<3.0.0` |
-| [Upload a malicious zip file can overwrite arbitary files](https://github.com/MobSF/Mobile-Security-Framework-MobSF/issues/358)  | `>=0.9.3.2, <=0.9.4.1` |
+| [Upload a malicious zip file can overwrite arbitrary files](https://github.com/MobSF/Mobile-Security-Framework-MobSF/issues/358)  | `>=0.9.3.2, <=0.9.4.1` |
 | [Arbitrary Local file read](https://github.com/MobSF/Mobile-Security-Framework-MobSF/pull/166) | `<=0.9.2` |
 

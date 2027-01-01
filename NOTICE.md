@@ -3,7 +3,7 @@
 ## Analysis engine
 
 The code in `mobsf/`, `docker/` and `scripts/`, and the setup files in the root
-directory, come from the **Mobile Security Framework (MobSF)**, version 4.6.9:
+directory, come from the **Mobile Security Framework (MobSF)**, version 4.7.1:
 
 - Source: <https://github.com/MobSF/Mobile-Security-Framework-MobSF>
 - Author: Ajin Abraham and the MobSF contributors
