@@ -65,7 +65,9 @@ def encode(row):
     values = {name: float(row[name]) for name in NUMBERS}
     for metric, order in METRICS.items():
         values[f'cvss_{metric}'] = order.index(row[f'cvss_{metric}'])
-    values['validation'] = VALIDATION[row['validation_status']]
+    # Empty when the validation stage failed: prioritize still runs (S-17).
+    values['validation'] = VALIDATION[
+        row['validation_status'] or validate.PENDING]
     for name in CATEGORIES:
         if row[name]:
             values[f'{name}={row[name]}'] = 1
