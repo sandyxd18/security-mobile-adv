@@ -135,6 +135,7 @@ class PipelineTestCase(TestCase):
         return f'/pipeline/run/{self.run_id}/{suffix}'
 
 
+@override_settings(DISABLE_AUTHENTICATION=False)
 class AccessTests(PipelineTestCase):
 
     def test_every_page_needs_a_login(self):
