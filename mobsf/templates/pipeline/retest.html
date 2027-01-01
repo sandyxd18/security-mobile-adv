@@ -1,0 +1,22 @@
+{% extends "pipeline/layout.html" %}
+{% block pipeline %}
+{% include "pipeline/run_head.html" %}
+<div class="pl-cards">
+  {% for r in retest_counts %}
+  <div class="pl-stat"><span>{{ r.label }}</span><b>{{ r.count }}</b></div>
+  {% endfor %}
+</div>
+<p class="pl-meta mb-2">Dibandingkan dengan pengujian sebelumnya yang berhasil. "Tidak diuji" berarti temuan itu hanya bisa dilihat DAST, sedangkan DAST pada build ini gagal.</p>
+<div class="table-responsive">
+  <table class="table pl-table">
+    <thead><tr><th>Status</th><th>Temuan</th></tr></thead>
+    <tbody>
+      {% for r in retest %}
+      <tr><td class="pl-num"><b>{{ r.status_label }}</b></td><td class="pl-title">{{ r.title }}</td></tr>
+      {% empty %}
+      <tr><td colspan="2" class="pl-empty">Belum ada data pengujian ulang untuk build ini.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

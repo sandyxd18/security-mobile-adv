@@ -37,12 +37,15 @@ def summarize(findings, retest_counts=None):
     """Counts for the report; retest_counts comes from retest.counts()."""
     ratings = Counter(f['cvss_rating'] for f in findings)
     sources = Counter(f['source'] for f in findings)
+    validation = Counter(
+        f.get('validation_status') or 'belum_divalidasi' for f in findings)
     diff = None
     if retest_counts and (
             retest_counts.get('tetap') or retest_counts.get('teratasi')
             or retest_counts.get('tidak_diuji')):
         diff = retest_counts
-    return {'ratings': ratings, 'sources': sources, 'diff': diff}
+    return {'ratings': ratings, 'sources': sources, 'diff': diff,
+            'validation': validation}
 
 
 def badge(text, color):
@@ -101,6 +104,10 @@ def render_html(run, findings, stages, summary, links):
         'tested' if diff else 'first recorded run for this app')
     link_html = ' | '.join(
         f'<a href="{escape(url)}">{escape(name)}</a>' for name, url in links)
+    validation = summary.get('validation') or {}
+    validation_text = ', '.join(
+        f'{escape(status)}: {count}'
+        for status, count in sorted(validation.items())) or 'not run'
     return f"""<!doctype html>
 <html><body style="font-family:Arial,Helvetica,sans-serif;color:#111;max-width:960px">
 <h2 style="margin-bottom:4px">Mobile security scan: {escape(run['app'])}</h2>
@@ -113,7 +120,7 @@ def render_html(run, findings, stages, summary, links):
 <p>{len(findings)} findings after deduplication (from {run['raw_findings']} raw
 MobSF findings). Source: {sources}. {escape(diff_text)}.
 Prioritization model: <b>{escape(run['prioritization_model'])}</b>.
-Validation: not implemented yet, all findings are <i>belum_divalidasi</i>.</p>
+Validation: {escape(validation_text)}.</p>
 <h3>Top {TOP_N} by priority</h3>
 {table(('Rank', 'CVSS v3.1', 'Finding', 'CWE', 'Source', 'Validation'),
        finding_rows(findings[:TOP_N]))}

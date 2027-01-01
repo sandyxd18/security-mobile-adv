@@ -7,9 +7,10 @@ architecture):
 Git push -> Jenkins -> Build APK -> SAST (MobSF REST API)
          -> DAST (MobSF + Frida, Android API 30 emulator)
          -> Normalization, deduplication, CVSS v3.1
-         -> [Validation]       (stub: every finding is "belum_divalidasi")
+         -> [Validation]       (on-device scenarios: M4/M5/M8/M9)
          -> [ML prioritization] (CVSS baseline; plug a model in later)
-         -> Output: HTML summary, findings.csv, e-mail (Mailpit), SQLite
+         -> Output: dashboard in MobSF, combined PDF, HTML summary,
+            findings.csv, e-mail (Mailpit), SQLite
 ```
 
 ## Lab topology
@@ -77,7 +78,8 @@ pipeline/
     sast.py, dast.py       SAST and DAST stages
     normalize.py           common finding schema, dedup, SAST-DAST correlation
     cvss.py                CVSS v3.1 calculator + vectors per CWE
-    validate.py            validation stub (--validator hook)
+    validate.py            validation plug-in loader (--validator hook)
+    validator.py           on-device validation scenarios (S-04)
     prioritize.py          CVSS baseline + features.csv (--model hook)
     db.py                  SQLite
     report.py              HTML, CSV, e-mail
@@ -140,12 +142,39 @@ also be started from the Jenkins UI.
 | `validated.json`, `prioritized.json` | validation and prioritization output |
 | `features.csv` | per-finding features for model training (`label` left empty) |
 | `summary.html`, `findings.csv` | report; e-mailed to Mailpit |
-| `static_report.pdf` | MobSF SAST PDF |
+| `security_report.pdf` | combined SAST + DAST + validation PDF; e-mailed |
+| `static_report.pdf` | MobSF SAST PDF; e-mailed |
 | `stages.json`, `run.json` | status and duration per stage, run summary |
 
 The SQLite database is `~/mobsec-pipeline/pipeline.db` in the VM, with tables
 `applications`, `test_results`, `vulnerabilities`, `test_history`,
 `validation_results` and `risk_scores`.
+
+## Dashboard and combined PDF
+
+MobSF shows the stored runs at `/pipeline/` (Django app `mobsf/Pipeline`),
+for every logged-in role:
+
+| Page | Content |
+|---|---|
+| `/pipeline/` | findings of the latest run, by risk score, with filters |
+| `/pipeline/apps/` | latest run of each app |
+| `/pipeline/history/<app>/` | all runs of one app |
+| `/pipeline/run/<id>/` | findings, stages, validation scenario, evidence |
+| `/pipeline/run/<id>/retest/` | new, persisting and resolved findings (S-09) |
+| `/pipeline/run/<id>/pdf/` | combined PDF |
+
+- `MOBSF_PIPELINE_DB` (set by `20-mobsf.sh`) names the pipeline database.
+  MobSF opens it with `mode=ro` and never migrates it: `mobsec/db.py` owns
+  the schema, and the Django tests fill the tables through that module so a
+  schema change that breaks the dashboard fails there.
+- The report stage runs before the run is stored, so it posts the run to
+  `POST /api/v1/pipeline/report_pdf` (API key, form field `report` with
+  `run`, `findings`, `stages` and `retest` as JSON) and gets the same PDF as
+  the download button. When MobSF cannot render it, the stage records the
+  reason and the e-mail still goes out without that attachment.
+- `validation_results.validator` holds `<validator>:<scenario>`. Runs stored
+  before 2026-12-30 have no scenario name.
 
 ## Normalization and CVSS
 
@@ -169,10 +198,27 @@ python3 -m mobsec --out out prioritize --model package.module:function
 ```
 
 - A validator receives the finding list and returns it with
-  `validation_status` set to `valid`, `false_positive` or `belum_divalidasi`.
+  `validation_status` set to `terkonfirmasi`, `tidak_terkonfirmasi`,
+  `perlu_pemeriksaan_lanjutan` (the terms of S-04) or `belum_divalidasi`.
+- The built-in validator is `mobsec.validator:run`. It reuses the DAST
+  emulator (serial from `MOBSF_ANALYZER_IDENTIFIER`, app from
+  `MOBSEC_PACKAGE`) and runs one scenario per finding type:
+  exported activity (`am start`) and exported provider (`content query`)
+  for M8, `run-as` of the private directory for debuggable apps (M8),
+  external-storage listing for M9, captured-traffic and MobSF MITM checks
+  for M5, and a differential `WHERE` query against exported providers for
+  M4. A finding is `terkonfirmasi` only with evidence, `tidak_terkonfirmasi`
+  only when a scenario ran and found none, and `perlu_pemeriksaan_lanjutan`
+  when no scenario matched or the scenario could not run (rule B-04). Android
+  system connectivity checks are filtered out of the cleartext evidence.
 - A model receives the feature rows (columns in `prioritize.FEATURES`) and
   returns one score per row, higher meaning more urgent. The CVSS baseline
   ranking stays available for the NDCG@10 comparison (S-07).
+
+## Reference labels
+
+`labels/` holds the training labels, the fixed test runs and the steps for
+collecting expert labels (S-05, S-07). See `labels/README.md`.
 
 ## Known limitations
 
@@ -180,7 +226,16 @@ python3 -m mobsec --out out prioritize --model package.module:function
 - Flutter apps ignore the system proxy, so their HTTP(S) traffic is usually
   not captured by the MobSF proxy and TLS results for Flutter apps can be
   false negatives.
-- Validation and ML prioritization are stubs.
+- ML prioritization is still a stub (CVSS baseline only).
+- On-device validation: all 18 confirmed findings that have a reference
+  label (AndroGoat and DVMA, `labels/train.csv`, from documentation and
+  code review) are correct. The confirmed findings of Allsafe, OVAA and
+  DVFA have no label yet, so S-05 is not settled. It also under-confirms: the egress block (S-14) keeps an app from
+  reaching its real cleartext host, components guarded by a requestable (`normal`) permission
+  are not launched from the adb shell, and SQL injection is only confirmed
+  when a provider answers a path-less query, so these degrade to
+  `tidak_terkonfirmasi` or `perlu_pemeriksaan_lanjutan` rather than a
+  wrong `terkonfirmasi`.
 
 ## Scenario checks
 
@@ -196,4 +251,10 @@ emulator process that leave the host (target: none).
 
 ```bash
 cd pipeline && python3 -m unittest discover -s tests
+```
+
+The dashboard tests need MobSF's environment (from the repository root):
+
+```bash
+python3 manage.py test mobsf.Pipeline
 ```

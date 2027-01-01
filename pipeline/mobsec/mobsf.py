@@ -78,6 +78,11 @@ class MobSF:
     def pdf(self, checksum):
         return self.post_raw('/api/v1/download_pdf', hash=checksum)
 
+    def pipeline_pdf(self, report):
+        """Render the combined PDF of a run that is not stored yet."""
+        return self.post_raw(
+            '/api/v1/pipeline/report_pdf', report=json.dumps(report))
+
     # Dynamic analysis (Android)
     def dynamic_start(self, checksum):
         return self.post('/api/v1/dynamic/start_analysis', hash=checksum)

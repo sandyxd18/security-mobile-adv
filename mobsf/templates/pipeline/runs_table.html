@@ -1,0 +1,26 @@
+<div class="table-responsive">
+  <table class="table table-hover pl-table pl-runs">
+    <thead>
+      <tr><th>{% if page == 'applications' %}Aplikasi{% else %}Commit{% endif %}</th><th>Build</th><th>Selesai</th><th>Durasi</th><th>Status</th><th>Kritis</th><th>Tinggi</th><th>Sedang</th><th>Rendah</th><th>Terkonfirmasi</th><th>Laporan</th></tr>
+    </thead>
+    <tbody>
+      {% for r in runs %}
+      <tr>
+        <td class="pl-title">{% if page == 'applications' %}<a href="{% url 'pipeline_history' r.application_id %}"><b>{{ r.app }}</b></a><br><small>{{ r.package }}</small>{% else %}{{ r.commit_sha|slice:":10"|default:"-" }}{% endif %}</td>
+        <td class="pl-num"><a href="{% url 'pipeline_run' r.id %}">#{{ r.build_number|default:"-" }}</a></td>
+        <td class="pl-num">{{ r.finished_at|date:"d-m-Y H:i"|default:"-" }}</td>
+        <td class="pl-num">{{ r.duration_s|floatformat:0 }} dtk</td>
+        <td><span class="pl-tag pl-{{ r.status }}">{{ r.status_label }}</span></td>
+        <td class="pl-num">{{ r.critical|default_if_none:"-" }}</td>
+        <td class="pl-num">{{ r.high|default_if_none:"-" }}</td>
+        <td class="pl-num">{{ r.medium|default_if_none:"-" }}</td>
+        <td class="pl-num">{{ r.low|default_if_none:"-" }}</td>
+        <td class="pl-num">{{ r.confirmed }} dari {{ r.total|default_if_none:0 }}</td>
+        <td><a href="{% url 'pipeline_pdf' r.id %}" aria-label="Unduh PDF {{ r.app }} build {{ r.build_number }}">PDF</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="11" class="pl-empty">Belum ada pengujian.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

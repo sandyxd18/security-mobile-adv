@@ -16,9 +16,10 @@ from datetime import datetime
 from pathlib import Path
 
 from . import dast, db, normalize, prioritize, report, retest, sast, validate
-from .mobsf import MobSF
+from .mobsf import MobSF, MobSFError
 
 log = logging.getLogger('mobsec')
+PDF_TIMEOUT = 120  # seconds; spec S-08 allows 5 minutes for the report
 
 
 def now():
@@ -59,10 +60,10 @@ def inject_fault(name):
         raise RuntimeError(f'injected fault (MOBSEC_FAULT={name})')
 
 
-def client():
+def client(**kwargs):
     return MobSF(
         os.environ.get('MOBSF_URL', 'https://127.0.0.1:8000'),
-        os.environ.get('MOBSF_API_KEY', ''))
+        os.environ.get('MOBSF_API_KEY', ''), **kwargs)
 
 
 # ------------------------------------------------------------- stages
@@ -197,8 +198,25 @@ def compute_retest(args, out, data, run):
     return rows
 
 
+def fetch_combined_pdf(out, payload):
+    """Save security_report.pdf; return a note when MobSF cannot render it.
+
+    The PDF is an extra: without it the summary and the e-mail still go out
+    (spec S-17), so failures are noted on the stage instead of raised.
+    """
+    try:
+        pdf = client(timeout=PDF_TIMEOUT).pipeline_pdf(payload)
+        if not pdf.startswith(b'%PDF'):
+            raise MobSFError('the reply is not a PDF')
+    except (MobSFError, OSError) as exc:
+        log.warning('combined PDF unavailable: %s', exc)
+        return f'combined PDF unavailable: {exc}'[:500]
+    (out / 'security_report.pdf').write_bytes(pdf)
+    return ''
+
+
 def cmd_report(args, out):
-    with stage(out, 'report'):
+    with stage(out, 'report') as record:
         data = latest_findings(out)
         stages = read(out, 'stages.json', [])
         run = run_record(args, out, data, stages)
@@ -208,6 +226,11 @@ def cmd_report(args, out):
             run, data['findings'], stages, summary, report_links(run))
         (out / 'summary.html').write_text(html, encoding='utf-8')
         report.write_csv(data['findings'], out / 'findings.csv')
+        note = fetch_combined_pdf(out, {
+            'run': run, 'findings': data['findings'], 'stages': stages,
+            'retest': rows})
+        if note:
+            record['message'] = note
         if args.mail_to:
             subject = (f'[mobsec] {args.app} build {args.build_number}: '
                        f'{run["status"]}, {run["high"] + run["critical"]} '
@@ -217,7 +240,8 @@ def cmd_report(args, out):
                  'tls': args.smtp_tls,
                  'sender': args.mail_from, 'to': args.mail_to},
                 subject, html,
-                [out / 'findings.csv', out / 'static_report.pdf'])
+                [out / 'findings.csv', out / 'security_report.pdf',
+                 out / 'static_report.pdf'])
 
 
 def cmd_store(args, out):

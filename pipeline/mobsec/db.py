@@ -150,6 +150,14 @@ def vuln_row(finding):
     return tuple(row.get(f) for f in VULN_FIELDS)
 
 
+def validator_name(finding):
+    """'<validator>:<scenario>', or only the validator when none ran."""
+    scenario = finding.get('validation_scenario')
+    if finding.get('validator') and scenario and scenario != 'none':
+        return f'{finding["validator"]}:{scenario}'
+    return finding.get('validator')
+
+
 def insert_findings(conn, result_id, findings, model):
     cols = ', '.join(VULN_FIELDS)
     marks = ', '.join('?' for _ in VULN_FIELDS)
@@ -164,7 +172,7 @@ def insert_findings(conn, result_id, findings, model):
             '(vulnerability_id, status, validator, notes, validated_at) '
             'VALUES (?, ?, ?, ?, ?)',
             (vuln_id, finding.get('validation_status', 'belum_divalidasi'),
-             finding.get('validator'), finding.get('validation_notes'),
+             validator_name(finding), finding.get('validation_notes'),
              finding.get('validated_at')))
         if 'priority_score' in finding:
             conn.execute(

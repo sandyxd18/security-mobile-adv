@@ -1,0 +1,8 @@
+<div class="pl-head">
+  <div>
+    <h1>{{ run.app }}, build {{ run.build_number }}</h1>
+    <p class="pl-meta">{{ run.package }} · commit {{ run.commit_sha|slice:":10"|default:"-" }} · {{ run.finished_at|date:"d-m-Y H:i"|default:"-" }}
+      · <span class="pl-tag pl-{{ run.status }}">{{ run.status_label }}</span></p>
+  </div>
+  <a class="btn btn-primary" href="{% url 'pipeline_pdf' run.id %}"><i class="fas fa-file-pdf"></i> Unduh PDF</a>
+</div>

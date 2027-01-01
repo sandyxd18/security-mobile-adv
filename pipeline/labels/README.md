@@ -1,0 +1,114 @@
+# Reference labels (S-05 and S-07)
+
+| File | Content |
+|---|---|
+| `runs/<app>.json` | Findings of one complete run (SAST and DAST) per app, ranked by the CVSS baseline. The fixed data set for S-07. |
+| `train.csv` | Labels of the training apps, from documentation and code review. |
+| `ghera.csv` | S-05 labels from the Ghera benchmark (no relevance). |
+| `context.json` | Evidence shown to the experts (Indonesian). |
+| `expert.csv` | Labels of the test apps, from the experts. Not there yet. |
+
+## Split
+
+The split is by app, so nothing about a test app is seen in training. It was
+fixed on 2026-12-07 from the finding counts, before any labelling.
+
+| Set | Apps | Findings | Labelled by |
+|---|---|---|---|
+| Training | AndroGoat, DVFA, DVMA | 68 | documentation, VRT, code review |
+| Test | Allsafe, OVAA | 39 | experts |
+
+Both test apps have more than ten findings, so NDCG@10 leaves some out, and
+both frameworks are in the training set. The test set has no Flutter app: with
+10 findings DVFA is too small, and DVMA would take over half of the labels.
+
+AndroGoat has 21 findings in `runs/` and 22 labels: one finding only exists
+with the S-09 patch.
+
+## Scales
+
+`status` (S-05): `terkonfirmasi` when the reported weakness is really in the
+app, `tidak_terkonfirmasi` when the detection is wrong.
+
+`relevance` (S-07), fixed before labelling:
+
+| Value | Meaning |
+|---|---|
+| 3 | Directly exploitable, with impact on user data or accounts |
+| 2 | Exploitable under a condition, such as a malicious app on the phone or an attacker on the same network |
+| 1 | Minor weakness: hard to use or small impact |
+| 0 | Wrong detection or information only |
+
+The sources in `train.csv` are the app's own documentation (README,
+SOLUTIONS or docs/vulnerabilities), the Bugcrowd Vulnerability Rating Taxonomy
+(VRT, release 2026-07-08) and the app's code. CVSS is not used, because it is
+the baseline of S-07. Documentation only proves that a weakness is there; a
+finding it does not mention still needs a look at the code.
+
+Rows with `review` = `expert` were not clear. They are added to the experts'
+sheet, and the expert label replaces the one in `train.csv`.
+
+## Ghera
+
+[Ghera](https://bitbucket.org/secure-it-i/android-app-vulnerability-benchmarks)
+(BSD-3, commit `ea1dbe2`) has a vulnerable and a secure version of each app,
+so it gives wrong detections that are certain, which the test apps cannot. On
+2026-12-07 MobSF scanned all 122 benign and secure APKs (static only):
+
+- 59 benchmarks have both versions.
+- In 19, MobSF reports the weakness in the vulnerable version only.
+- In 7, it reports the same finding in both. Comparing the code showed that the
+  finding in the secure version is wrong in 6.
+- In the other 33 it reports nothing about the weakness, or the finding was
+  not clear enough to label.
+
+`ghera.csv` has the findings of the first two groups: 27 `terkonfirmasi` in
+vulnerable versions and 6 `tidak_terkonfirmasi` in secure ones. `app` is
+`ghera/<category>/<benchmark>/<version>`. Two findings were left out:
+
+- InsecureSSLSocket, secure version: it only adds the host name check and still
+  trusts every certificate, so the finding is right.
+- SQLlite-SQLInjection, vulnerable version: the finding points at the table
+  creation, not at the injection.
+
+Use the Bitbucket repository: the APKs are missing from the GitHub mirror. The
+APKs are prebuilt, and nearly all share the package name
+`edu.ksu.cs.benign`, so the pipeline, which builds from Git, cannot run them
+yet. They target Android 8.1 and have not been run on the emulator.
+
+## Expert labels
+
+Workbooks need openpyxl (`pip install openpyxl`). One sheet per expert, with
+44 findings: 39 of the test apps and 5 for review.
+
+```bash
+python3 -m mobsec.labels export --expert A --out sheet-A.xlsx \
+  --labelled labels/train.csv --context labels/context.json \
+  $(for a in allsafe ovaa androgoat dvfa dvma; do echo --run $a=labels/runs/$a.json; done)
+```
+
+When the sheets are back:
+
+```bash
+python3 -m mobsec.labels merge --sheet sheet-A.xlsx --sheet sheet-B.xlsx \
+  --out labels/expert.csv --discuss discuss.csv
+```
+
+This prints Cohen's kappa for the status and quadratic weighted kappa for the
+relevance (target 0.6 for both), measured before any discussion. Findings the
+experts disagree on go to `discuss.csv`. Fill in the agreed `status` and
+`relevance` there and run the same command with `--resolved discuss.csv`.
+
+Before the sheets go out, the model must not be tuned on the test apps, and
+the person who trains it should not be one of the experts.
+
+## Evaluation
+
+```bash
+python3 -m mobsec.evaluation ndcg --labels labels/expert.csv \
+  --run allsafe=labels/runs/allsafe.json --run ovaa=labels/runs/ovaa.json \
+  --model-run allsafe=model/allsafe.json --model-run ovaa=model/ovaa.json
+python3 -m mobsec.evaluation precision \
+  --labels labels/train.csv --labels labels/expert.csv \
+  --run allsafe=validated/allsafe.json ...
+```
